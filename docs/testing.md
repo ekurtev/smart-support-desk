@@ -195,4 +195,17 @@ REST with the publishable key (anon): `POST /rest/v1/rpc/track_ticket` -> **401*
 
 Accessibility: `npm run test:e2e` extended with `/bg/track`, `/en/track`, the track form with validation errors, the result card and the not-found message (API mocked). 18 of 18 pass, 0 violations (local production build). axe found one issue during development (a `<div>` wrapping `<dt>`/`<dd>` pairs inside the result `<dl>`), fixed before the commit.
 
-Real lookups with `SUPABASE_SECRET_KEY` (own ticket, wrong email, unknown number): _pending - the key is added by the owner in Vercel and `.env.local`_.
+Real lookups with `SUPABASE_SECRET_KEY` (key added by the owner in Vercel as Sensitive for Production + Preview, and in `.env.local`):
+
+| Lookup | Local production build | Production (after the PR #4 merge, `a1d2d92`) |
+|---|---|---|
+| UI: "sd105" + eliankurtev@gmail.com | normalised to SD-000105; result card "Запитване SD-000105", status "Автоматичен отговор" with its explanation, sent / last change 28.11.2026 г., 13:28, the sent reply as plain text, focus on the result heading | same (headless Playwright: header link "Проследи запитването" -> /bg/track, "sd105" -> SD-000105, result heading focused, reply shown; then the same number with another email shows the generic message; no console errors except the browser's own line for the intended 404) |
+| API: SD-000105 + eliankurtev@gmail.com | 200, `Auto-answered`, reply returned | 200, `Auto-answered`, reply returned |
+| API: SD-000105 + someone.else@example.com | 404 NOT_FOUND "Не намерихме запитване с този номер и имейл." | 404, same message |
+| API: SD-999999 + eliankurtev@gmail.com | 404, same message | 404, same message |
+| API: SD-000109 (another customer) + eliankurtev@gmail.com | 404, same message | 404, same message |
+| API: SD-000103 (`Waiting for approval`) + eliankurtev@gmail.com | 200, `reply: null` (shown as "Отговорът още се подготвя") | 200, `reply: null` |
+
+PR preview: not checked (Vercel Deployment Protection; skipped by the owner). Production also: no Origin -> 403, `/bg/track` sends `Cache-Control: private, no-store` and the nonce CSP, `npm run test:e2e` 18 of 18 with 0 axe violations.
+
+Note: the SD-000105 reply still contains the en dash in "5-7 работни дни" as it was stored before WF-2 v1.1.1; the page shows the stored text unchanged.
