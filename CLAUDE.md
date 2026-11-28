@@ -50,7 +50,7 @@ Responses (always `Cache-Control: no-store`):
 n8n must answer with the same shapes: `{ok:true, ticket:{number, expectedResponse}}` or `{ok:false, code:"ORDER_NOT_FOUND"|"VALIDATION"}`. `expectedResponse` is fixed text from the WF-2 Config node in the request locale (WF-2 responds before AI triage); the frontend falls back to its dictionary text.
 
 ## Track a request - POST /api/track
-- Public page `/{bg,en}/track` (number + email). Same protections as `/api/tickets`: same Origin, rate limit 30 / 10 min per IP (own bucket `track:<ip>`), JSON only, max 2 KB, honeypot, form token, zod `strictObject` (`src/lib/shared/track-schema.ts`).
+- Public page `/{bg,en}/track` (number + email). Same protections as `/api/tickets`: same Origin, rate limit 30 / 10 min per IP (own bucket `track:<ip>`) plus 10 lookups / hour per email (`track-email:<email>`), JSON only, max 2 KB, honeypot, form token, zod `strictObject` (`src/lib/shared/track-schema.ts`).
 - Calls `public.track_ticket(p_number, p_email)`: SECURITY DEFINER, `search_path = ''`, EXECUTE for `service_role` only. Returns ticket_number, status, created_at, updated_at and final_reply (only for Auto-answered, Approved & sent, Rejected).
 - 200 `{ok:true, ticket:{number, status, createdAt, updatedAt, reply|null}}`; 404 `{ok:false, code:"NOT_FOUND"}` with one generic message for a wrong number OR a wrong email (no enumeration); other codes as in `/api/tickets`.
 

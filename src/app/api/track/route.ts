@@ -11,6 +11,8 @@ import { trackRequestSchema, type TrackErrorCode, type TrackedTicket } from "@/l
 // secret key. A wrong number and a wrong email return the same generic message (no enumeration).
 
 const MAX_BODY_BYTES = 2 * 1024;
+/** Lookups per email address (already lowercased by the schema): 10 per hour. */
+const EMAIL_LIMIT = { limit: 10, windowMs: 60 * 60 * 1000 };
 
 const STATUS_BY_CODE: Record<TrackErrorCode, number> = {
   VALIDATION: 400,
@@ -98,6 +100,13 @@ export async function POST(request: Request): Promise<Response> {
     const issue = parsed.error.issues[0];
     const isFieldIssue = issue && issue.code !== "unrecognized_keys" && issue.path.length > 0;
     return isFieldIssue ? fail(locale, "VALIDATION", { message: issue.message }) : fail(locale, "VALIDATION");
+  }
+
+  // Second limit per email address, whatever the IP (in memory, per server instance): slows down
+  // guessing ticket numbers for a known email. The IP limit above stays the first line of defence.
+  const emailLimit = checkRateLimit(`track-email:${parsed.data.email}`, EMAIL_LIMIT);
+  if (!emailLimit.allowed) {
+    return fail(locale, "RATE_LIMITED", { headers: { "Retry-After": String(emailLimit.retryAfterSeconds) } });
   }
 
   const supabase = getSupabaseAdmin();

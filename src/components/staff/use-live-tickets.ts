@@ -7,13 +7,23 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 export type LiveStatus = "connecting" | "live" | "offline";
 
 const BACKOFF_SECONDS = [1, 2, 5, 10, 30];
+/** After the tab was hidden (or the laptop slept) this long, the socket may be dead without an error: rebuild it. */
+const STALE_AFTER_HIDDEN_MS = 30_000;
+/** Safety net while the tab is visible: refetch even if no event arrived (events can be dropped silently). */
+const WATCHDOG_MS = 60_000;
+const LOGIN_PATH = "/bg/staff/login";
 
 type Row = { id: string };
 
 /**
  * Subscribes to Supabase Realtime postgres_changes on public.tickets (RLS applies: only staff receive rows).
- * Reconnects with backoff when the channel drops and calls `refetch` after every re-subscribe
- * so no change is missed while offline.
+ * Recovery, because a channel can stop delivering without ever reporting an error:
+ * - reconnect with backoff on CHANNEL_ERROR / TIMED_OUT / CLOSED;
+ * - on visibilitychange / focus / online after the tab was hidden or offline: rebuild the channel and refetch;
+ * - every 60 s while visible: refetch (and reconnect if the channel is not joined);
+ * - auth guard: sign-out in any tab -> login page; a different user in this browser -> reload, so the
+ *   server checks the new session again (otherwise RLS would silently filter every event).
+ * `refetch` runs after every re-subscribe, so no change is missed while offline.
  */
 export function useLiveChannel<T extends Row>(options: {
   channelName: string;
@@ -37,6 +47,10 @@ export function useLiveChannel<T extends Row>(options: {
     let attempt = 0;
     let disposed = false;
     let subscribedOnce = false;
+    let connecting = false;
+    let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+    let wentOffline = false;
+    let userId: string | null = null;
 
     const scheduleReconnect = () => {
       if (disposed || timer) return;
@@ -49,60 +63,118 @@ export function useLiveChannel<T extends Row>(options: {
     };
 
     const connect = async () => {
-      if (disposed) return;
-      if (channel) {
-        const old = channel;
-        channel = null;
-        await supabase.removeChannel(old);
-      }
-      setStatus("connecting");
+      if (disposed || connecting) return;
+      connecting = true;
       try {
-        await supabase.realtime.setAuth();
-      } catch {
-        // fall through - subscribe will report an error and we retry
-      }
-      const ch: RealtimeChannel = supabase
-        .channel(`${channelName}-${Date.now()}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "tickets", ...(filter ? { filter } : {}) },
-          (payload) => latest.current.onChange(payload as RealtimePostgresChangesPayload<T>),
-        );
-      channel = ch;
-      ch.subscribe((state) => {
-        if (disposed || ch !== channel) return;
-        if (state === "SUBSCRIBED") {
-          setStatus("live");
-          attempt = 0;
-          if (subscribedOnce) void latest.current.refetch();
-          subscribedOnce = true;
-        } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT" || state === "CLOSED") {
-          setStatus("offline");
-          scheduleReconnect();
+        if (channel) {
+          const old = channel;
+          channel = null;
+          await supabase.removeChannel(old);
         }
-      });
+        setStatus("connecting");
+        try {
+          // getSession refreshes an expired access token first (timers are throttled in background tabs).
+          const { data } = await supabase.auth.getSession();
+          await supabase.realtime.setAuth(data.session?.access_token ?? null);
+        } catch {
+          // fall through - subscribe reports an error and we retry
+        }
+        if (disposed) return;
+        const ch: RealtimeChannel = supabase
+          .channel(`${channelName}-${Date.now()}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "tickets", ...(filter ? { filter } : {}) },
+            (payload) => latest.current.onChange(payload as RealtimePostgresChangesPayload<T>),
+          );
+        channel = ch;
+        ch.subscribe((state) => {
+          if (disposed || ch !== channel) return;
+          if (state === "SUBSCRIBED") {
+            setStatus("live");
+            attempt = 0;
+            if (subscribedOnce) void latest.current.refetch();
+            subscribedOnce = true;
+          } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT" || state === "CLOSED") {
+            setStatus("offline");
+            scheduleReconnect();
+          }
+        });
+      } finally {
+        connecting = false;
+      }
     };
 
-    const wake = () => {
-      if (document.visibilityState !== "visible") return;
-      if (!channel || channel.state !== "joined") {
-        if (timer) {
-          clearTimeout(timer);
-          timer = undefined;
-        }
-        void connect();
+    const reconnectNow = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
       }
+      attempt = 0;
+      void connect();
     };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt ??= Date.now();
+        return;
+      }
+      const stale = (hiddenAt !== null && Date.now() - hiddenAt >= STALE_AFTER_HIDDEN_MS) || wentOffline;
+      hiddenAt = null;
+      wentOffline = false;
+      // A rebuilt channel refetches on SUBSCRIBED; a healthy one still gets a refetch after a long absence.
+      if (stale || !channel || channel.state !== "joined") reconnectNow();
+    };
+
+    const onOffline = () => {
+      wentOffline = true;
+      setStatus("offline");
+    };
+
+    const onOnline = () => {
+      wentOffline = false;
+      reconnectNow();
+    };
+
+    const watchdog = setInterval(() => {
+      if (disposed || document.visibilityState !== "visible") return;
+      if (!channel || channel.state !== "joined") reconnectNow();
+      else void latest.current.refetch();
+    }, WATCHDOG_MS);
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (disposed) return;
+      if (event === "SIGNED_OUT") {
+        // Full page load on purpose: drops all client state and the cached Supabase client.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign(LOGIN_PATH);
+        return;
+      }
+      const id = session?.user?.id ?? null;
+      if (!id) return;
+      if (userId === null) {
+        userId = id;
+      } else if (id !== userId) {
+        // Another account signed in in this browser (cookies are shared between tabs).
+        window.location.reload();
+      }
+    });
 
     void connect();
-    window.addEventListener("online", wake);
-    document.addEventListener("visibilitychange", wake);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onVisibility);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
 
     return () => {
       disposed = true;
       if (timer) clearTimeout(timer);
-      window.removeEventListener("online", wake);
-      document.removeEventListener("visibilitychange", wake);
+      clearInterval(watchdog);
+      authListener.subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onVisibility);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [channelName, filter]);
