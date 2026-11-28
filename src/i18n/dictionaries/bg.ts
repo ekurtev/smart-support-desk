@@ -42,7 +42,7 @@ export const bg = {
     skip: "Към основното съдържание",
     brand: "HomeTech",
     brandSuffix: "Поддръжка",
-    homeLink: "HomeTech Поддръжка - начало",
+    homeHint: " - начало",
     switchTo: "English",
     switchAria: "Switch to English",
   },

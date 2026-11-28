@@ -33,7 +33,7 @@ export const en: Dictionary = {
     skip: "Skip to main content",
     brand: "HomeTech",
     brandSuffix: "Support",
-    homeLink: "HomeTech Support - home",
+    homeHint: " - home",
     switchTo: "Български",
     switchAria: "Превключи на български",
   },
