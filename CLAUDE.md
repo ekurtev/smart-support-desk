@@ -49,5 +49,15 @@ Responses (always `Cache-Control: no-store`):
 
 n8n must answer with the same shapes: `{ok:true, ticket:{number, expectedResponse}}` or `{ok:false, code:"ORDER_NOT_FOUND"|"VALIDATION"}`. `expectedResponse` is fixed text from the WF-2 Config node in the request locale (WF-2 responds before AI triage); the frontend falls back to its dictionary text.
 
+## Staff dashboard (Specification 2)
+- Routes under `/bg/staff` (Bulgarian only; `/en/staff` redirects). Login `/bg/staff/login` with Supabase Auth email + password. Sign-ups are disabled; staff accounts are created by the owner in the Supabase dashboard.
+- `@supabase/ssr` with the **publishable key only** (`src/lib/supabase/*`). No service-role or secret key in the app at all.
+- The session is verified on the server with `getClaims()` in `src/proxy.ts` (staff paths) **and again** in every staff page and server action via `requireUser()` / `requireStaff()` (`src/lib/server/staff-auth.ts`). Never trust the client.
+- Approved staff = a row in `support_staff`. Everything else is decided by RLS: a signed-in non-staff user gets 0 rows; the UI only shows "Нямате достъп".
+- Status changes go through the `updateTicketStatus` server action with the user's own session (RLS + `GRANT UPDATE (status)`).
+- **Open ticket** = every status except `Closed`, `Approved & sent` and `Rejected` (`isOpen` in `src/lib/shared/ticket-labels.ts`).
+- Staff pages: `noindex`, `Cache-Control: private, no-store`, not linked from the public site. Staff text lives in `src/i18n/dictionaries/staff-bg.ts`.
+- Test accounts and passwords never go into the repo (they go into the submission email). `support_staff` rows are inserted with MCP `execute_sql`, not committed migrations.
+
 ## Database (public schema)
 `orders`, `tickets`, `kb_documents` (+ `match_kb_documents`), `security_log`, `error_log`, `support_staff`. anon has no access. Authenticated users listed in `support_staff` can SELECT tickets/orders and UPDATE only `tickets.status`. n8n uses the service role. `tickets` is in the `supabase_realtime` publication.

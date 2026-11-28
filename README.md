@@ -34,6 +34,31 @@ _TODO._
 ## Deploy
 Production: https://smart-support-desk-nu.vercel.app - Vercel Git integration on `ekurtev/smart-support-desk`, every merge to `main` deploys to production; region fra1 via `vercel.json`. Environment variables are set in the Vercel project settings (names in the table above). _TODO: details._
 
+## Staff dashboard
+- URL: https://smart-support-desk-nu.vercel.app/bg/staff (login at `/bg/staff/login`). Bulgarian only, not linked from the public site, `noindex` and `no-store`.
+- Live ticket list (Supabase Realtime `postgres_changes` on `tickets`, auto-reconnect with refetch), open-ticket stats by department and urgency, filters by status / department / urgency plus search (kept in the URL), High urgency first and highlighted with colour, icon and the text "Спешно".
+- Ticket detail with the customer message (plain text), AI triage, policy decision (rule + reason), refund and defect flags, AI draft and final reply, and a status change with optimistic UI and rollback.
+- "Open" = every status except Closed, Approved & sent and Rejected.
+
+### How staff accounts are created (no credentials in this repo)
+1. Supabase dashboard > Authentication > Sign In / Providers: "Allow new users to sign up" is **off**; Email provider on.
+2. Authentication > Users > Add user > Create new user: email + password, tick **Auto Confirm User**.
+3. Approve the user by adding a row to `support_staff` (done through the Supabase MCP `execute_sql`):
+   `insert into public.support_staff (user_id, email, role) select id, lower(email), 'agent' from auth.users where email = '<email>';`
+A user created in step 2 but not added in step 3 can sign in but sees "Нямате достъп" and receives zero rows. The mentor test login is sent in the submission email, not stored here.
+
+### RLS explained
+| Who | orders | tickets | kb_documents, security_log, error_log | support_staff |
+|---|---|---|---|---|
+| anon (public site, no session) | no access | no access | no access | no access |
+| signed in, not in `support_staff` | 0 rows | 0 rows, no update | no access | own row only (none) |
+| signed in staff (`support_staff` row) | read all | read all, **update `status` only** | no access | own row |
+| n8n (service role, server-side only) | read | insert / update | read / write | - |
+
+- Table privileges are revoked from `anon` and `authenticated`; `authenticated` gets `SELECT` on orders/tickets/support_staff and the column-level `UPDATE (status)` on tickets. Policies use `exists (select 1 from support_staff where user_id = (select auth.uid()))`.
+- Realtime applies the same SELECT policy to every subscriber, so only staff receive ticket changes.
+- The dashboard uses only the publishable key plus the user's session, so the browser can never do more than RLS allows.
+
 ## Security
 _TODO - details below are the agreed design._
 - **SQL injection:** the browser and the Next.js API never talk to the database. n8n writes through the Supabase API (PostgREST) with parameterised requests, so user text is never concatenated into SQL.

@@ -19,7 +19,9 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
   return (
     <>
       <title>{texts.error.title}</title>
-      <ErrorView texts={texts.error} homeHref={`/${locale}`} digest={digest} onRetry={() => retry()} />
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 outline-none">
+        <ErrorView texts={texts.error} homeHref={`/${locale}`} digest={digest} onRetry={() => retry()} />
+      </main>
     </>
   );
 }
