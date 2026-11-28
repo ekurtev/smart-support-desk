@@ -114,11 +114,16 @@ Decided by the owner, not required by the brief:
 - **Execution URL in every `error_log` row**, for a one-click jump to the failed n8n execution.
 
 ## Extras from section 4 of the brief
+Telegram approvals and the live staff dashboard are core requirements (see above), not extras.
+
+Section 4 extras:
 - **Track a request** (`/bg/track`, `/en/track`) - see above.
 - **Reranking** in WF-2: vector search top 8 (OpenAI embeddings in Supabase pgvector) -> Cohere reranker -> best 4 handbook sections for the draft ([screenshot](docs/evidence/n8n-reranker-execution.png), regression in [docs/testing.md](docs/testing.md)).
-- **Telegram approvals** with Approve / edit / Reject and error notices.
-- **Daily manager report** (WF-4) by email every morning.
-- **Live staff dashboard** with Realtime, stats and filters.
+- **Daily manager report** (WF-4): every morning at 08:00 Europe/Sofia, counts for the previous day plus an AI summary, by email.
+
+Bonus points from the brief:
+- **Mobile-optimised client side:** single-column responsive layout, 16 px inputs (no zoom on iOS), touch targets of at least 44x44 px, `inputMode` / `autocomplete` / auto-uppercase on the fields, the staff table in a scrollable region.
+- **Specific error messages in the frontend:** a message per field while typing and on blur (empty, too short, invalid email with a "Did you mean ...?" hint, wrong order or request number format), and a fixed localized message per API code (order not found, too many requests, timeout, no connection, service unavailable), in Bulgarian and English.
 
 ## Limitations and next steps
 - **Rate limit is per server instance** (in-memory). Enough for the PoC; production option: a Vercel Firewall rule on `/api/tickets` and `/api/track`.
