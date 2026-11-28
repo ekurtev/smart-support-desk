@@ -36,6 +36,11 @@ export function SiteFooter({ locale, dict }: { locale: Locale; dict: Dictionary[
           </h2>
           <ul className="mt-2">
             <li>
+              <Link className={linkClass} href={`/${locale}/track`}>
+                {dict.track}
+              </Link>
+            </li>
+            <li>
               <Link className={linkClass} href={`/${locale}/ai-transparency`}>
                 {dict.aiTransparency}
               </Link>

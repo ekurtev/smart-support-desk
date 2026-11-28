@@ -16,7 +16,7 @@ PoC for HomeTech (smart-home web shop): a customer submits a support request, n8
 - **Plain hyphen only.** Never use en or em dashes anywhere (UI, messages, docs, README, comments, commits, PRs). Run `npm run check:dashes` before every commit.
 - **Languages.** Public UI is bilingual: Bulgarian (default, `/bg`) and English (`/en`). Every public string lives in `src/i18n/dictionaries/{bg,en}.ts` - no hard-coded text in components. Staff dashboard may be Bulgarian only. Docs, README, code comments, commits and PRs are English.
 - **Secrets.** Never prefix a secret with `NEXT_PUBLIC_`. Modules that read secrets start with `import "server-only"`. Never read, print or create `.env*` files (only `.env.example` with names). Check env presence by name only.
-- **Browser boundary.** The browser never calls n8n and never sees its URL; it only calls `/api/tickets`. In Specification 1 the browser and the API never touch Supabase.
+- **Browser boundary.** The browser never calls n8n and never sees its URL; it only calls `/api/tickets` and `/api/track`. The public browser never touches Supabase; only the staff dashboard does (publishable key + session).
 - **Database.** Every schema change goes through the Supabase MCP `apply_migration` and is mirrored 1:1 in `supabase/migrations/<version>_<name>.sql`. Never touch `lc4_`/`lc5_`/`lc6_` objects. RLS on every table. Policies use `(select auth.uid())`. Run `get_advisors` (security + performance) after DDL; the Security Advisor must show no ERROR for the whole project.
 - **Injection.** Do not block prompt-injection text in the frontend or API. It must reach n8n (WF-2), be logged in `security_log` and go to Manual review.
 - **Rendering.** Never render user input as HTML (no `dangerouslySetInnerHTML`).
@@ -49,9 +49,14 @@ Responses (always `Cache-Control: no-store`):
 
 n8n must answer with the same shapes: `{ok:true, ticket:{number, expectedResponse}}` or `{ok:false, code:"ORDER_NOT_FOUND"|"VALIDATION"}`. `expectedResponse` is fixed text from the WF-2 Config node in the request locale (WF-2 responds before AI triage); the frontend falls back to its dictionary text.
 
+## Track a request - POST /api/track
+- Public page `/{bg,en}/track` (number + email). Same protections as `/api/tickets`: same Origin, rate limit 30 / 10 min per IP (own bucket `track:<ip>`), JSON only, max 2 KB, honeypot, form token, zod `strictObject` (`src/lib/shared/track-schema.ts`).
+- Calls `public.track_ticket(p_number, p_email)`: SECURITY DEFINER, `search_path = ''`, EXECUTE for `service_role` only. Returns ticket_number, status, created_at, updated_at and final_reply (only for Auto-answered, Approved & sent, Rejected).
+- 200 `{ok:true, ticket:{number, status, createdAt, updatedAt, reply|null}}`; 404 `{ok:false, code:"NOT_FOUND"}` with one generic message for a wrong number OR a wrong email (no enumeration); other codes as in `/api/tickets`.
+
 ## Staff dashboard (Specification 2)
 - Routes under `/bg/staff` (Bulgarian only; `/en/staff` redirects). Login `/bg/staff/login` with Supabase Auth email + password. Sign-ups are disabled; staff accounts are created by the owner in the Supabase dashboard.
-- `@supabase/ssr` with the **publishable key only** (`src/lib/supabase/*`). No service-role or secret key in the app at all.
+- `@supabase/ssr` with the **publishable key only** (`src/lib/supabase/*`). The only secret key in the app is `SUPABASE_SECRET_KEY`, read in `src/lib/server/supabase-admin.ts` (server-only) and used only by `/api/track` to call `track_ticket`. Never in the browser, never for the dashboard.
 - The session is verified on the server with `getClaims()` in `src/proxy.ts` (staff paths) **and again** in every staff page and server action via `requireUser()` / `requireStaff()` (`src/lib/server/staff-auth.ts`). Never trust the client.
 - Approved staff = a row in `support_staff`. Everything else is decided by RLS: a signed-in non-staff user gets 0 rows; the UI only shows "Нямате достъп".
 - Status changes go through the `updateTicketStatus` server action with the user's own session (RLS + `GRANT UPDATE (status)`).

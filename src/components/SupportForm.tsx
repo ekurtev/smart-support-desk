@@ -196,6 +196,14 @@ export function SupportForm({ locale, formToken, dict }: { locale: Locale; formT
         <p className="mt-4">{dict.success.email}</p>
         <p className="mt-2 text-muted">{dict.success.hours}</p>
         <p className="mt-2 text-muted">{dict.success.keepNumber}</p>
+        <p className="mt-2">
+          <Link
+            href={`/${locale}/track?number=${encodeURIComponent(success.number)}`}
+            className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4"
+          >
+            {dict.success.track}
+          </Link>
+        </p>
         <button
           type="button"
           onClick={reset}

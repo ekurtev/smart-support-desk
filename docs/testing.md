@@ -166,3 +166,33 @@ Observation (accepted): `answer_found_in_kb` varies between runs of scenario 10 
 Production after the PR #3 merge (`2d64929`): `npm run test:e2e` 13 of 13 passed, 0 violations.
 
 Fix: the home link has no `aria-label` any more; its accessible name is the visible brand text plus a screen-reader-only " - начало" / " - home" (`header.homeHint` in the dictionaries). Not covered by axe: the signed-in staff dashboard and ticket detail (they need a real session; checked manually, see the Spec 2 sections above), colour contrast at AAA 7:1 (axe checks AA) and keyboard-only flows.
+
+## Track a request (/bg/track, /en/track, POST /api/track)
+Database (MCP `execute_sql`):
+| Check | Result |
+|---|---|
+| `has_function_privilege` on `public.track_ticket(text, text)` | anon false, authenticated false, service_role true |
+| As `service_role`: `track_ticket(' sd-000105 ', 'ElianKurtev@Gmail.com ')` | SD-000105, `Auto-answered`, reply returned (number and email are trimmed and case-insensitive) |
+| As `service_role`: SD-000105 + another email | 0 rows |
+| As `service_role`: SD-000103 (`Waiting for approval`) + the right email | row returned, `final_reply` null |
+| Security Advisor after the migration | no new finding (no ERROR) |
+
+REST with the publishable key (anon): `POST /rest/v1/rpc/track_ticket` -> **401** `{"code":"42501","message":"permission denied for function track_ticket"}`; the GET variant is 401 too.
+
+`POST /api/track` protections (local production build):
+| Request | Result |
+|---|---|
+| Sent less than 2 s after the page was rendered | 400 VALIDATION "Моля, изчакайте момент и опитайте отново." |
+| No Origin / foreign Origin | 403 |
+| GET | 405 |
+| `Content-Type: text/plain` | 415 |
+| Body over 2 KB | 413 |
+| Honeypot filled | 400 (generic message) |
+| Invalid form token | 400 |
+| Number "XX-1" | 400 "The request number has the format SD-000123." |
+| Unknown extra key | 400 VALIDATION |
+| Every response | `Cache-Control: no-store` |
+
+Accessibility: `npm run test:e2e` extended with `/bg/track`, `/en/track`, the track form with validation errors, the result card and the not-found message (API mocked). 18 of 18 pass, 0 violations (local production build). axe found one issue during development (a `<div>` wrapping `<dt>`/`<dd>` pairs inside the result `<dl>`), fixed before the commit.
+
+Real lookups with `SUPABASE_SECRET_KEY` (own ticket, wrong email, unknown number): _pending - the key is added by the owner in Vercel and `.env.local`_.

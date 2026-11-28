@@ -27,7 +27,15 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
               <span className="sr-only">{dict.header.homeHint}</span>
             </span>
           </Link>
-          <LanguageSwitcher locale={locale} label={dict.header.switchTo} ariaLabel={dict.header.switchAria} />
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <Link
+              href={`/${locale}/track`}
+              className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+            >
+              {dict.header.track}
+            </Link>
+            <LanguageSwitcher locale={locale} label={dict.header.switchTo} ariaLabel={dict.header.switchAria} />
+          </div>
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-3xl flex-1 px-4 pt-8 outline-none">
