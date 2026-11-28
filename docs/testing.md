@@ -157,10 +157,12 @@ Observation (accepted): `answer_found_in_kb` varies between runs of scenario 10 
 ## Accessibility tests (Playwright + axe, 2026-11-28)
 `npm run test:e2e` runs `e2e/a11y.spec.ts` with Playwright (Chromium) and `@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`. Default target is production; `E2E_BASE_URL` points it elsewhere. The form success test mocks `/api/tickets` with `page.route`, so no request reaches n8n.
 
-| Check | Production before the fix | After the fix (local production build) |
+| Check | Production before the fix | After the fix (local production build, then production after the PR #3 merge) |
 |---|---|---|
 | `/bg`, `/en`, AI transparency, privacy, accessibility (bg + en), 404, form with validation errors, form success | `label-content-name-mismatch` (serious, WCAG 2.5.3 Label in Name) on the header home link: its `aria-label` "HomeTech Поддръжка - начало" overrode the visible text | 0 violations |
 | `/bg/staff/login` | 0 violations | 0 violations |
 | Signed-out `/bg/staff` | redirects to `/bg/staff/login` | same |
+
+Production after the PR #3 merge (`2d64929`): `npm run test:e2e` 13 of 13 passed, 0 violations.
 
 Fix: the home link has no `aria-label` any more; its accessible name is the visible brand text plus a screen-reader-only " - начало" / " - home" (`header.homeHint` in the dictionaries). Not covered by axe: the signed-in staff dashboard and ticket detail (they need a real session; checked manually, see the Spec 2 sections above), colour contrast at AAA 7:1 (axe checks AA) and keyboard-only flows.
