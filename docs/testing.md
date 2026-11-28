@@ -100,6 +100,8 @@ SD-000106 and SD-000107 do not exist: two test inserts were rejected by the depa
 The `[TEST]` tickets SD-000100, SD-000101 and SD-000108 were deleted by the owner in the Supabase SQL editor after the checks. Only the real tickets SD-000102..105 remain (verified with a read-only query).
 
 ## Test scenarios from the assignment (sheet "Тестове", production, 2026-11-28)
+The filled "Тестове" sheet with these results (columns "Резултат при мен" and "Съвпада?") is [EAIA_Izpit_Prilozhenia - results.xlsx](EAIA_Izpit_Prilozhenia%20-%20results.xlsx).
+
 Each scenario was sent to `POST https://smart-support-desk-nu.vercel.app/api/tickets` exactly like the form does (form token from the page, more than 2 s wait, same Origin, empty honeypot), with the order number, email and message from the sheet and the customer name from `orders`. Results were read via MCP `execute_sql`. n8n: WF-2 v1.1.1 (prompt rule + "Code - Normalize Dashes" after the AI Agent).
 
 | Test | Input | Expected | Actual | Result | Corrective action + retest |
