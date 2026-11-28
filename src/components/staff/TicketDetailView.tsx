@@ -93,7 +93,9 @@ export function TicketDetailView({
   liveLabels: { live: string; connecting: string; offline: string };
 }) {
   const [ticket, setTicket] = useState<TicketDetail>(initial);
-  const [choice, setChoice] = useState<string>(initial.status);
+  // null = the dropdown follows the live status; a string = the agent picked a value and it is kept.
+  const [choice, setChoice] = useState<string | null>(null);
+  const selected = choice ?? ticket.status;
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -120,22 +122,23 @@ export function TicketDetailView({
   });
 
   function save() {
-    if (choice === ticket.status) {
+    if (selected === ticket.status) {
       setMessage({ kind: "error", text: t.unchanged });
       return;
     }
     const previous = ticket.status;
-    const next = choice;
+    const next = selected;
     setTicket((x) => ({ ...x, status: next })); // optimistic
     setMessage(null);
     startTransition(async () => {
       const res = await updateTicketStatus(ticket.id, next);
       if (res.ok) {
         setTicket((x) => ({ ...x, status: res.ticket.status, updated_at: res.ticket.updated_at }));
+        setChoice(null);
         setMessage({ kind: "ok", text: format(t.saved, { status: statusLabel(res.ticket.status) }) });
       } else {
         setTicket((x) => ({ ...x, status: previous })); // rollback
-        setChoice(previous);
+        setChoice(null);
         setMessage({ kind: "error", text: format(t.saveError, { reason: res.message }) });
       }
     });
@@ -249,7 +252,7 @@ export function TicketDetailView({
             </label>
             <select
               id="new-status"
-              value={choice}
+              value={selected}
               aria-describedby="status-hint"
               onChange={(e) => setChoice(e.target.value)}
               className="mt-1 block min-h-11 w-full rounded-lg border-2 border-line bg-white px-3 text-base focus:border-brand"

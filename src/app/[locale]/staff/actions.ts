@@ -64,6 +64,7 @@ export async function updateTicketStatus(ticketId: string, status: string): Prom
     return { ok: false, message: error.code === "42501" ? staffBg.actions.forbidden : staffBg.actions.failed };
   }
   const row = data?.[0];
-  if (!row) return { ok: false, message: staffBg.actions.forbidden };
+  // 0 rows: the ticket no longer exists (staff are already checked above, so this is not a permission issue).
+  if (!row) return { ok: false, message: staffBg.actions.failed };
   return { ok: true, ticket: { id: row.id, status: row.status as TicketStatus, updated_at: row.updated_at } };
 }
