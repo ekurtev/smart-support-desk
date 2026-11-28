@@ -151,8 +151,16 @@ Observation (accepted): `answer_found_in_kb` varies between runs of scenario 10 
 | 08 | - (404 ORDER_NOT_FOUND, no ticket) | PASS |
 | 09 | SD-000118 + `security_log` id 1 | PASS |
 | 10 | SD-000119 | PASS |
+| 11 (own addition beyond the brief) | SD-000129 | PASS |
 
 10 of 10 pass after two corrections. Both WF-3 paths were tested: Approve (SD-000112), Approve with an edited text (SD-000117) and Reject with an edited reply (SD-000111). No reply in any scenario contains an en or em dash (WF-2 v1.1.1 "Code - Normalize Dashes"). SD-000110 and SD-000113 are kept as evidence of the failures before the fixes.
+
+### Test 11 - English customer (Own addition beyond the brief)
+**Own addition beyond the brief.** The brief does not require a bilingual site. The owner decided to build the public site in Bulgarian and English (UI, error messages, expected response time) and tested a real English customer end to end.
+
+| Test | Input | Expected | Actual | Result |
+|---|---|---|---|---|
+| 11 - English customer | `/en` form, HT-10430 (the owner's test order), a question about connecting the HT Cam Outdoor | English UI end to end; triage and reply in English from the handbook; email delivered | SD-000129: form, validation and success card in English, incl. the expected response time "within 1 business day (urgent cases - within 4 business hours)"; `ui_locale` en, `language` en; R7 `Auto-answered`, Technical support, Low, Neutral 0.00, `answer_found_in_kb` true, `handled_by` "AI (automatic, rule R7)"; reply in English from the HT Cam Outdoor FAQ (power adapter, at least 2 bars, router closer or Wi-Fi extender, 15 s reset), greeting "Hello Elian Kurtev,", signed "HomeTech Support Team", plain hyphens only; email subject "HomeTech - Reply to your request SD-000129", delivered from support@eliankurtev.com ([Gmail screenshot](evidence/gmail-sd-000129-english-r7.png)); no `error_log` entry | PASS |
 
 ## Accessibility tests (Playwright + axe, 2026-11-28)
 `npm run test:e2e` runs `e2e/a11y.spec.ts` with Playwright (Chromium) and `@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`. Default target is production; `E2E_BASE_URL` points it elsewhere. The form success test mocks `/api/tickets` with `page.route`, so no request reaches n8n.
@@ -235,3 +243,13 @@ The owner received a Telegram error notice for each entry (see [Telegram error n
 Observations:
 - `execution_url` is empty for ids 6 and 7: they were logged before WF-2 v1.2.5, which fixed the field; id 8 (WF-3, after the fix) has it set.
 - SD-000128 keeps the status `Auto-answered` that WF-2 set (rule R7) although the email was not delivered; `handled_by` and `final_reply` stay empty, so the dashboard and the track page ("the reply is still being prepared") do not claim a sent reply.
+
+## Realtime recovery (after /code-review, PR #5, local production build against the live Supabase, signed in as agent)
+| Check | Result |
+|---|---|
+| Baseline | dashboard "Показани 25 от 25", 19 open, "На живо" - same as the database |
+| Simulated sleep: tab hidden, clock +45 s, tab visible | channel rebuilt and the list refetched at once (one `GET tickets`) |
+| Control: tab hidden for 1 s | no refetch, no reconnect |
+| Live SQL insert of a `[TEST]` ticket afterwards (SD-000130, High) | at the top immediately, announced "Ново запитване SD-000130 - Спешно", 26 shown, 20 open; the ticket was deleted afterwards by the owner |
+| Watchdog: tab visible and idle for 70 s (ticket detail page, same hook) | one `GET tickets` from the 60 s watchdog |
+| Root cause of the stale tab seen earlier | the hook only reconnected on a channel error and never refetched; supabase-js passes any new token from the shared browser cookies to Realtime, so after another account signed in in a second tab RLS dropped every event without an error. Now: rebuild + refetch after hidden/offline, 60 s watchdog, reload on a user change, login page on sign-out |

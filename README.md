@@ -103,6 +103,16 @@ Full list with reasons: [docs/corrections.md](docs/corrections.md). In short:
 - Spec 2: image URL shown only as a safe http(s) link; public pages re-checked after the route-group move; priority order and a 13:30 checkpoint.
 - Testing: two WF-2 fixes found by the test scenarios (no refund promise before approval; sentiment calibration), greeting and handbook wording fixes, Resend `example.*` redirect in WF-3.
 
+## Own additions beyond the brief
+Decided by the owner, not required by the brief:
+- **Bilingual public site, Bulgarian and English**: UI, validation and error messages, expected response time, track page; replies follow the customer's language (Test 11 in [docs/testing.md](docs/testing.md)).
+- **WCAG 2.2 AA** (plus AAA contrast, target size and no timing) with automated axe tests (`npm run test:e2e`).
+- **AI transparency page** (EU AI Act, Art. 50) and a **privacy page**, linked from the form and the footer.
+- **Custom 404 and 500 pages** in both languages, without technical details.
+- **Plain-hyphen rule** for everything we write, enforced with `npm run check:dashes` and a dash normaliser in WF-2.
+- **Email via Resend** from the support address with a Reply-To, so customers can answer the email.
+- **Execution URL in every `error_log` row**, for a one-click jump to the failed n8n execution.
+
 ## Extras from section 4 of the brief
 - **Track a request** (`/bg/track`, `/en/track`) - see above.
 - **Reranking** in WF-2: vector search top 8 (OpenAI embeddings in Supabase pgvector) -> Cohere reranker -> best 4 handbook sections for the draft ([screenshot](docs/evidence/n8n-reranker-execution.png), regression in [docs/testing.md](docs/testing.md)).
