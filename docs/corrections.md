@@ -42,3 +42,21 @@ Every correction the product owner made to a Claude Code plan, with the business
 ### Correction 8 - execution order and checkpoints
 - **Changed to:** (1) baseline commit, then database migrations and seed first, with a "DB ready" checkpoint (list_tables + get_advisors security) so the owner can import the n8n workflows; (2) API route, form (bg + en) and error pages, then PR and Vercel deploy; (3) only if the core works: legal pages polish, accessibility statement, Playwright + axe - and if past 12:45, stop and ask first. Advisors: report every ERROR-level security finding in the whole project, not only for new objects. README > Security states that `security_log.original_text` holds the normalised message and why.
 - **Why:** the staff dashboard (Specification 2) must also work end to end by 14:00 (the brief's 14:00 rule), and the brief says the Security Advisor must show no errors for the project.
+
+## Specification 2
+
+### Decisions taken with the owner before plan v1
+- Accounts: fictitious `agent@hometech.example` (agent, mentor login) and `no-access@hometech.example` (signed in, not staff), plus the owner as manager. Allowlist rows are inserted with MCP `execute_sql` and not committed, so the mentor login stays out of the repo.
+- Playwright + axe and the Spec 1 polish run at the end of Spec 2.
+
+### Correction S2-1 - image link in the ticket detail
+- **Changed to:** show `image_url` when present as a plain link (`target="_blank"`, `rel="noopener noreferrer"`), "Няма" when empty; only http(s) URLs become links; never rendered as `<img>`.
+- **Why:** the optional photo feature may fill `image_url`; a plain link avoids loading untrusted images inside the staff dashboard and blocks `javascript:` or other schemes.
+
+### Correction S2-2 - re-check the public site after the route-group move
+- **Changed to:** after moving the public pages into `(public)`, re-check /bg, /en, the three legal pages, a 404 path and the form submit before starting the staff pages.
+- **Why:** the public form is already live; the refactor must not change public behaviour.
+
+### Correction S2-3 - priority order and checkpoint
+- **Changed to:** if anything blocks: login + RLS, then live list + stats, then detail + status change, then polish. Stop and report at 13:30 if the production Done-when checks have not passed.
+- **Why:** the brief's 14:00 rule - the whole main flow must work end to end before extras.
