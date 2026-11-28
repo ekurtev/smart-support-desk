@@ -9,6 +9,7 @@ import {
   FIELD_NAMES,
   MESSAGE_MAX,
   MESSAGE_WARN_AT,
+  normalizeOrderNumber,
   validateField,
   type FieldName,
   type TicketResponse,
@@ -90,7 +91,13 @@ export function SupportForm({ locale, formToken, dict }: { locale: Locale; formT
     touched.current[field] = true;
     const pending = timers.current[field];
     if (pending) clearTimeout(pending);
-    check(field, event.target.value, shouldShow(field, event.target.value));
+    let value = event.target.value;
+    if (field === "orderNumber") {
+      // "ht10421" or "HT 10421" -> "HT-10421"
+      value = normalizeOrderNumber(value);
+      if (value !== event.target.value) setValues((v) => ({ ...v, orderNumber: value }));
+    }
+    check(field, value, shouldShow(field, value));
   }
 
   function applyEmailHint() {
