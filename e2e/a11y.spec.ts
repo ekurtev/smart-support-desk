@@ -19,6 +19,8 @@ const PAGES = [
   "/bg/accessibility",
   "/en/accessibility",
   "/bg/staff/login",
+  "/bg/track",
+  "/en/track",
 ];
 
 for (const path of PAGES) {
@@ -68,4 +70,55 @@ test("axe form success state (API mocked)", async ({ page }) => {
 test("staff dashboard redirects signed-out users to login", async ({ page }) => {
   await page.goto("/bg/staff");
   await expect(page).toHaveURL(/\/bg\/staff\/login$/);
+});
+
+async function fillTrack(page: Page, number: string) {
+  await page.goto(`/bg/track?number=${number}`);
+  await expect(page.locator("#track-ticketNumber")).toHaveValue(number);
+  await page.locator("#track-email").fill("customer@example.com");
+  await page.waitForTimeout(2500); // form token minimum age
+  await page.getByRole("button", { name: "Провери статуса" }).click();
+}
+
+test("axe track result (API mocked)", async ({ page }) => {
+  await page.route("**/api/track", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        ticket: {
+          number: "SD-999999",
+          status: "Auto-answered",
+          createdAt: "2026-11-28T11:28:25Z",
+          updatedAt: "2026-11-28T11:28:53Z",
+          reply: "Здравейте,\n\nТестов отговор.\n\nЕкипът по поддръжка на HomeTech",
+        },
+      }),
+    }),
+  );
+  await fillTrack(page, "SD-999999");
+  await expect(page.locator("#track-result-title")).toBeFocused();
+  await expect(page.getByText("Автоматичен отговор")).toBeVisible();
+  await scan(page, "track result");
+});
+
+test("axe track not found (API mocked)", async ({ page }) => {
+  await page.route("**/api/track", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, code: "NOT_FOUND", message: "Не намерихме запитване с този номер и имейл." }),
+    }),
+  );
+  await fillTrack(page, "SD-999998");
+  await expect(page.getByText("Не намерихме запитване с този номер и имейл.")).toBeVisible();
+  await scan(page, "track not found");
+});
+
+test("axe track form with validation errors", async ({ page }) => {
+  await page.goto("/en/track");
+  await page.getByRole("button", { name: "Check status" }).click();
+  await expect(page.locator("#track-ticketNumber")).toHaveAttribute("aria-invalid", "true");
+  await scan(page, "track errors");
 });

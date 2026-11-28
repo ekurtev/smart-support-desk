@@ -27,12 +27,21 @@ Names only - values live in `.env.local` (local), Vercel project settings and n8
 | `N8N_WEBHOOK_SECRET` | Vercel, server-only; n8n Header Auth credential | `X-Webhook-Secret` header; also the key the form token is derived from |
 | `NEXT_PUBLIC_SUPABASE_URL` | Vercel, public | Supabase project URL (dashboard) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel, public | Supabase publishable key (dashboard, RLS applies) |
+| `SUPABASE_SECRET_KEY` | Vercel, server-only, **Sensitive** | Supabase secret key (role `service_role`), used only by `/api/track` to call `track_ticket` |
 
 ## Run locally
 _TODO._
 
 ## Deploy
 Production: https://smart-support-desk-nu.vercel.app - Vercel Git integration on `ekurtev/smart-support-desk`, every merge to `main` deploys to production; region fra1 via `vercel.json`. Environment variables are set in the Vercel project settings (names in the table above). _TODO: details._
+
+## Track a request
+- URL: [/bg/track](https://smart-support-desk-nu.vercel.app/bg/track) and [/en/track](https://smart-support-desk-nu.vercel.app/en/track), linked from the header, the footer and the success card (number prefilled).
+- The customer enters the request number (SD-000123) and the email they sent it from, and sees the localized status with a short explanation, the sent and last-change times and, once it has been sent, our reply as plain text.
+- How it is protected:
+  - The browser only calls `POST /api/track`; it never reads Supabase. The route has the same protections as `/api/tickets` (same Origin, rate limit, JSON only, size limit, honeypot, signed form token, strict zod schema).
+  - The route calls `public.track_ticket(p_number, p_email)` with the server-only `SUPABASE_SECRET_KEY`. The function is `SECURITY DEFINER` with an empty `search_path`, `EXECUTE` is granted to `service_role` only (revoked from public, anon, authenticated), and it returns only the number, status, timestamps and the reply - the reply only for Auto-answered, Approved & sent and Rejected. No name, email, order, AI fields or internal notes.
+  - A wrong number and a wrong email return the same 404 and the same message ("Не намерихме запитване с този номер и имейл"), so the page cannot be used to find out which numbers or emails exist.
 
 ## Staff dashboard
 - URL: https://smart-support-desk-nu.vercel.app/bg/staff (login at `/bg/staff/login`). Bulgarian only, not linked from the public site, `noindex` and `no-store`.

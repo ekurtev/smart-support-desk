@@ -1,6 +1,7 @@
-import { hasLocale, localeFromAcceptLanguage, type Locale } from "@/i18n/config";
+import { hasLocale, type Locale } from "@/i18n/config";
 import { getDictionary } from "@/i18n/get-dictionary";
 import { verifyFormToken } from "@/lib/server/form-token";
+import { isSameOrigin, requestLocale } from "@/lib/server/http";
 import { errorResponse, submitTicketToN8n } from "@/lib/server/n8n";
 import { checkRateLimit, clientIp } from "@/lib/server/rate-limit";
 import { ticketRequestSchema } from "@/lib/shared/ticket-schema";
@@ -9,32 +10,6 @@ import { ticketRequestSchema } from "@/lib/shared/ticket-schema";
 export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 8 * 1024;
-
-/** Locale for errors raised before the body is parsed: Referer path, then Accept-Language. */
-function requestLocale(request: Request): Locale {
-  const referer = request.headers.get("referer");
-  if (referer) {
-    try {
-      const first = new URL(referer).pathname.split("/")[1];
-      if (hasLocale(first)) return first;
-    } catch {
-      // ignore malformed Referer
-    }
-  }
-  return localeFromAcceptLanguage(request.headers.get("accept-language"));
-}
-
-function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  const allowed = new Set<string>([new URL(request.url).origin]);
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (host) {
-    const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-    allowed.add(`${proto}://${host}`);
-  }
-  return allowed.has(origin);
-}
 
 export async function POST(request: Request): Promise<Response> {
   let locale = requestLocale(request);
