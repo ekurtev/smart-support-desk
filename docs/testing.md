@@ -220,3 +220,18 @@ Scenarios that depend on the handbook answer, sent to production like the other 
 | 06 - German shipping | SD-000126 | Shipping; reply in German from the delivery section; R7 or R6 | R7 `Auto-answered`, Shipping & delivery, Negative 0.70, `de`; reply in German: EU delivery 3-6 working days, tracking number by email, contact again after 5 working days; "Guten Tag Anna Schmidt,"; sent, no `error_log` entry | PASS |
 
 All three: full-name greeting, no handbook mention, no en or em dash, formal address. Observation: the SD-000126 reply says the order "wurde bereits versendet" and then "sobald das Paket verschickt wurde" (the order is "В движение"); slightly redundant, not wrong.
+
+## Error handling (WF-9 Error Handler, 2026-11-28, production)
+Faults were introduced on purpose in n8n and reverted afterwards (current versions: WF-2 v1.2.4, WF-3 v1.1.4).
+
+| Test | Fault | Ticket | `error_log` | Result |
+|---|---|---|---|---|
+| AI step fails | WF-2: invalid model id for the AI Agent | SD-000127 | id 6: WF-2, node "AI Agent - Support Reply Writer", `AI_FAILED`, execution 53, payload `ticket_id` | logged; the ticket stays `New` ("Received - AI triage in progress.") and visible on the dashboard; nothing sent to the customer |
+| DB write fails | WF-2: wrong table in the ticket update | SD-000127 | id 7: WF-2, node "HTTP Request - Update Ticket", `DB_WRITE_FAILED`, execution 53 | logged in the same execution; the ticket is not overwritten |
+| Email rejected | WF-3: Resend rejects `test@example.com` (550, reserved domain) | SD-000128 | id 8: WF-3, node "Send Email / Update Ticket", `DELIVERY_FAILED`, execution 55, `execution_url` set | logged; `final_reply` and `handled_by` stay empty because WF-3 updates them only after a successful send |
+
+The owner received a Telegram error notice for each entry (see [Telegram error notice](evidence/telegram-error-notice-wf9.png) for the format).
+
+Observations:
+- `execution_url` is empty for ids 6 and 7: they were logged before WF-2 v1.2.5, which fixed the field; id 8 (WF-3, after the fix) has it set.
+- SD-000128 keeps the status `Auto-answered` that WF-2 set (rule R7) although the email was not delivered; `handled_by` and `final_reply` stay empty, so the dashboard and the track page ("the reply is still being prepared") do not claim a sent reply.

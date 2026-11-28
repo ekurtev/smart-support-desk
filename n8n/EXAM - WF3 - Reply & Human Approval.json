@@ -1,0 +1,849 @@
+{
+  "name": "EXAM - WF3 - Reply & Human Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ticket_id"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        48,
+        768
+      ],
+      "id": "f789f2d9-aeac-4d6f-961e-d1f3c3b935c6",
+      "name": "Execute Workflow Trigger - Ticket From WF2",
+      "notesInFlow": true,
+      "notes": "Started by WF2 after the triage result is saved. Input: ticket_id (uuid)."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1bd7eb0-8244-4b84-af2e-f5aa28d18c8e",
+              "name": "supabase_url",
+              "value": "https://asqapieguklbprkbnqtr.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "c901d438-ef4a-4797-bacd-dde25f5c6fd4",
+              "name": "from_email",
+              "value": "support@eliankurtev.com",
+              "type": "string"
+            },
+            {
+              "id": "5791089a-0cac-4fe6-9876-5c913853242b",
+              "name": "telegram_chat_id",
+              "value": "8734896308",
+              "type": "string"
+            },
+            {
+              "id": "26ab3e09-d94a-46c8-a3e9-6131976a4071",
+              "name": "company_name",
+              "value": "HomeTech",
+              "type": "string"
+            },
+            {
+              "id": "bd8776fe-ebf7-49ce-893d-dbfa5cf4fc17",
+              "name": "max_telegram_draft",
+              "value": 2500,
+              "type": "number"
+            },
+            {
+              "id": "deac7060-650a-4c1a-aa37-efbe29a2b3fd",
+              "name": "test_recipient",
+              "value": "delivered@resend.dev",
+              "type": "string"
+            },
+            {
+              "id": "ca5802b4-ffd3-4987-8186-927ed1a8e5c0",
+              "name": "n8n_base_url",
+              "value": "https://n8n.eliankurtev.com",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        256,
+        768
+      ],
+      "id": "3277c3da-c366-45fd-974a-904f3992e55c",
+      "name": "Config - Reply Settings",
+      "notesInFlow": true,
+      "notes": "Central settings: from_email (support@eliankurtev.com), telegram_chat_id for approvals, test_recipient for reserved example.* test customers."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "tickets",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Execute Workflow Trigger - Ticket From WF2').first().json.ticket_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        480,
+        768
+      ],
+      "id": "8a67f0db-1503-4fbc-ac77-318c8fa6d791",
+      "name": "Supabase - Get Ticket",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "J3StMIdxncEiEViD",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Reads the saved ticket with the triage result, the AI draft and the policy decision."
+    },
+    {
+      "parameters": {
+        "jsCode": "// One normalized ticket for the rest of WF3 + the email subject in the customer's language.\nconst t = $input.first().json;\nif (!t || !t.id) throw new Error('Ticket not found: ' + $('Execute Workflow Trigger - Ticket From WF2').first().json.ticket_id);\nconst lang = String(t.language || t.ui_locale || 'bg').toLowerCase();\nconst SUBJECT = { bg: 'Отговор на вашето запитване', de: 'Antwort auf Ihre Anfrage', en: 'Reply to your request' };\nreturn [{ json: {\n  ticket_id: t.id,\n  ticket_number: t.ticket_number,\n  status: t.status,\n  customer_name: t.customer_name,\n  customer_email: t.customer_email,\n  order_number: t.order_number,\n  department: t.department,\n  urgency: t.urgency,\n  sentiment: t.sentiment,\n  sentiment_strength: t.sentiment_strength,\n  policy_rule: t.policy_rule,\n  status_reason: t.status_reason,\n  refund_amount_eur: t.refund_amount_eur,\n  ai_summary: t.ai_summary,\n  ai_draft_reply: t.ai_draft_reply,\n  subject: `HomeTech - ${SUBJECT[lang] ?? SUBJECT.en} ${t.ticket_number}`,\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        768
+      ],
+      "id": "6af38e31-8a66-4d5c-bd4a-3c0b1100aef6",
+      "name": "Code - Ticket Context",
+      "notesInFlow": true,
+      "notes": "Normalizes the ticket and builds the email subject in the customer's language (bg / de / en)."
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "fdcb7bb8-e10c-4cc1-b016-b7cf73a29f69",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "Auto-answered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Auto-answered"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f4cdb75c-0555-4e91-b08e-aa5e80c0760d",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "Rejected",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Rejected"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "78f471f5-74c1-41f1-b62e-5d9cbe286699",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "Waiting for approval",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Waiting for approval"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Other (Manual review)"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        736
+      ],
+      "id": "7ebd8034-9d86-4fc3-9515-32f21f508240",
+      "name": "Switch - Route By Status",
+      "notesInFlow": true,
+      "notes": "Auto-answered and Rejected (R5) -> the AI draft is emailed right away.\nWaiting for approval -> Telegram Send and Wait.\nAnything else (Manual review) -> Telegram notice only, a person answers from the dashboard."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Automatic answer: the AI draft becomes the final reply (rules R2 / R5 / R7 decided this, not the AI).\nconst t = $input.first().json;\nif (!t.ai_draft_reply) throw new Error('No AI draft for ' + t.ticket_number);\nreturn [{ json: { ...t, final_reply: t.ai_draft_reply, new_status: t.status, handled_by: `AI (automatic, rule ${t.policy_rule})` } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        464
+      ],
+      "id": "24b6e09c-c851-45e2-9204-ac78c026256f",
+      "name": "Code - Prepare Automatic Reply",
+      "notesInFlow": true,
+      "notes": "Uses the AI draft as the final reply. Status stays as decided by the policy engine."
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $('Config - Reply Settings').first().json.telegram_chat_id }}",
+        "message": "={{ (() => { const t = $json; const max = $('Config - Reply Settings').first().json.max_telegram_draft; return [\n  'Нужно е одобрение - ' + t.ticket_number,\n  '',\n  'Клиент: ' + t.customer_name + ' (' + t.order_number + ')',\n  'Отдел: ' + t.department + ' | Спешност: ' + t.urgency + ' | Настроение: ' + t.sentiment + ' (' + t.sentiment_strength + ')',\n  'Правило: ' + t.policy_rule + ' - ' + t.status_reason,\n  t.refund_amount_eur ? 'Сума за връщане: ' + Number(t.refund_amount_eur).toFixed(2) + ' EUR' : '',\n  '',\n  'Резюме: ' + (t.ai_summary || '-'),\n  '',\n  'AI чернова:',\n  String(t.ai_draft_reply || '-').slice(0, max),\n].filter((l) => l !== null).join('\\n'); })() }}",
+        "responseType": "customForm",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Your name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Edited reply",
+              "fieldType": "textarea",
+              "placeholder": "Leave empty to send the AI draft as it is"
+            },
+            {
+              "fieldLabel": "Comment",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        768
+      ],
+      "id": "7963c428-60ab-46a9-ada5-760831b8a8c3",
+      "name": "Telegram - Approval Request",
+      "notesInFlow": true,
+      "webhookId": "exam-wf3-approval",
+      "credentials": {
+        "telegramApi": {
+          "id": "BWLXVpOfsYlH1mM1",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Human in the loop: sends the ticket summary and the AI draft to the support lead in Telegram and waits for the Custom Form (decision, optional edited reply, comment)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Applies the human decision. Approve -> send (edited text or the AI draft). Reject with a text -> send it as Rejected.\n// Reject without a text -> no email, the ticket goes to Manual review so a person writes the answer.\nconst t = $('Code - Ticket Context').first().json;\nconst form = $input.first().json.data ?? $input.first().json;\nconst decision = String(form['Decision'] ?? '').trim();\nconst by = String(form['Your name'] ?? '').trim().slice(0, 100) || 'Support lead';\nconst edited = String(form['Edited reply'] ?? '').trim();\nconst comment = String(form['Comment'] ?? '').trim().slice(0, 500);\nif (!['Approve', 'Reject'].includes(decision)) throw new Error('Invalid decision: ' + decision);\n\nconst note = (txt) => (comment ? `${txt} Коментар: ${comment}` : txt);\nif (decision === 'Approve') {\n  const reply = edited || t.ai_draft_reply;\n  if (!reply) throw new Error('No reply text to send for ' + t.ticket_number);\n  return [{ json: { ...t, send: true, final_reply: reply, new_status: 'Approved & sent', handled_by: by,\n    new_reason: note(`Одобрено от ${by}${edited ? ' с редактиран текст' : ''}.`) } }];\n}\nif (edited) {\n  return [{ json: { ...t, send: true, final_reply: edited, new_status: 'Rejected', handled_by: by, new_reason: note(`Отказано от ${by}.`) } }];\n}\nreturn [{ json: { ...t, send: false, final_reply: null, new_status: 'Manual review', handled_by: by,\n  new_reason: note(`Отказано от ${by} без текст за клиента - нужен е ръчен отговор.`) } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        768
+      ],
+      "id": "f93789cd-1258-4e3a-a193-1a66b1ba988f",
+      "name": "Code - Apply Decision",
+      "notesInFlow": true,
+      "notes": "Turns the form answer into status, final reply and handled_by. Throws on an invalid decision (goes to the Error Workflow)."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3251a885-1cb4-4f5a-a692-49118b98600e",
+              "leftValue": "={{ $json.send }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        768
+      ],
+      "id": "d7256a34-0113-4477-b9b7-639ffc1e296a",
+      "name": "If - Reply To Send",
+      "notesInFlow": true,
+      "notes": "Only decisions with a reply text send an email."
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config - Reply Settings').first().json.from_email }}",
+        "toEmail": "={{ /@example\\.(com|de|org|net)$/i.test($json.customer_email) ? $('Config - Reply Settings').first().json.test_recipient : $json.customer_email }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.final_reply }}",
+        "options": {
+          "appendAttribution": false,
+          "replyTo": "eliankurtev@gmail.com"
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1936,
+        464
+      ],
+      "id": "5550303c-7d49-4c21-aa43-edc8c4560fa9",
+      "name": "Send Email - Reply To Customer",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "webhookId": "exam-wf3-email",
+      "credentials": {
+        "smtp": {
+          "id": "wVp3S2SFyCsH0yda",
+          "name": "SMTP account - Resend"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Sends the final reply via Resend SMTP (the droplet blocks SMTP ports 25/465/587). Reply-To = support inbox. Test mode: reserved example.* addresses from the brief go to delivered@resend.dev. On failure the error output writes to error_log and the status is not changed."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fields to update after the email went out (from whichever branch ran).\nconst src = $('Code - Apply Decision').isExecuted ? $('Code - Apply Decision').first().json : $('Code - Prepare Automatic Reply').first().json;\nconst upd = { final_reply: src.final_reply, status: src.new_status, handled_by: src.handled_by };\nif (src.new_reason) upd.status_reason = src.new_reason;\nreturn [{ json: { ticket_id: src.ticket_id, update: upd } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2176,
+        464
+      ],
+      "id": "42637538-00e3-47a0-9ad9-d95321befda4",
+      "name": "Code - Shape Ticket Update",
+      "notesInFlow": true,
+      "notes": "Builds the ticket update: status, final_reply, handled_by (and the human decision note)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rejected without a text: no email, ticket goes back to a person.\nconst s = $input.first().json;\nreturn [{ json: { ticket_id: s.ticket_id, update: { status: s.new_status, handled_by: s.handled_by, status_reason: s.new_reason } } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        880
+      ],
+      "id": "615417a8-e099-407c-8ac7-ed3882eb6a6d",
+      "name": "Code - Shape No-Email Update",
+      "notesInFlow": true,
+      "notes": "No reply text: the ticket goes to Manual review with the reason."
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Config - Reply Settings').first().json.supabase_url }}/rest/v1/tickets?id=eq.{{ $json.ticket_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.update) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2416,
+        640
+      ],
+      "id": "41d9a97a-7584-4573-a358-a4930f88f7d1",
+      "name": "HTTP Request - Update Ticket",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "J3StMIdxncEiEViD",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Updates the ticket (status, final_reply, handled_by). The dashboard updates live via Realtime."
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config - Reply Settings').first().json.telegram_chat_id }}",
+        "text": "={{ 'Ръчен преглед - ' + $json.ticket_number + '\\nОтдел: ' + $json.department + ' | Спешност: ' + $json.urgency + '\\nПричина: ' + $json.status_reason + '\\nРезюме: ' + ($json.ai_summary || '-') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        1056
+      ],
+      "id": "3bdf97a2-a0c0-4088-b0fb-8783a6922a39",
+      "name": "Telegram - Manual Review Notice",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "webhookId": "exam-wf3-notice",
+      "credentials": {
+        "telegramApi": {
+          "id": "BWLXVpOfsYlH1mM1",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "FYI notice: the ticket needs a person (R8, security or AI failure). No automatic email."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Uniform error_log row for a failed email or ticket update.\nconst e = $input.first().json.error ?? $input.first().json;\nconst message = typeof e === 'string' ? e : (e?.message ?? e?.description ?? JSON.stringify(e));\nconst t = $('Code - Ticket Context').first().json;\nreturn [{ json: {\n  workflow_name: $workflow.name, node_name: 'Send Email / Update Ticket', error_code: 'DELIVERY_FAILED',\n  error_message: String(message ?? '').slice(0, 2000), execution_id: String($execution.id), execution_url: null,\n  payload: { ticket_number: t.ticket_number },\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        1008
+      ],
+      "id": "5734bcc2-3a76-4506-9b34-d43ae41e8686",
+      "name": "Code - Error From Email Or Update",
+      "notesInFlow": true,
+      "notes": "Normalizes email or database errors for error_log (no customer text in the log)."
+    },
+    {
+      "parameters": {
+        "tableId": "error_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2896,
+        1008
+      ],
+      "id": "891aae23-5bbc-437a-a322-b490c750d09e",
+      "name": "Supabase - Log Delivery Error",
+      "notesInFlow": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "J3StMIdxncEiEViD",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Writes the failure to error_log."
+    },
+    {
+      "parameters": {
+        "content": "## EXAM - WF3 / Reply & Human Approval\n\n**Purpose:** Sends the reply to the customer by email. Tickets in Waiting for approval go to a person first (Telegram Send and Wait with a Custom Form).\n\n**Flow:** Execute Workflow Trigger (from WF2) → Config → Get ticket → Switch by status → (Auto-answered / Rejected) email | (Waiting for approval) Telegram approval → Apply decision → email | (Manual review) Telegram notice → Update ticket\n\n**Environment:** Self-hosted n8n 2.49.5 (Docker)\n**Database:** Supabase - tickets, error_log\n**Credentials:** Supabase API account · Telegram account · SMTP account\n**Error Workflow:** EXAM - WF9 - Error Handler\n**After import:** set from_email and telegram_chat_id in Config · attach credentials · Settings → Error Workflow\n\n**Status:** Validated - Auto-answered, Approve, Approve with edited reply and Reject with edited reply all tested; emails via Resend SMTP (port 2465).",
+        "height": 400,
+        "width": 760,
+        "color": "#EDE3FF"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "5ce2a692-767e-4e00-b1a7-b8b021c73f20",
+      "name": "Sticky Note 6bcca6"
+    },
+    {
+      "parameters": {
+        "content": "## 01 / Load and route\n\n**Nodes:** Execute Workflow Trigger, Config, Supabase - Get Ticket, Code - Ticket Context, Switch - Route By Status\n\n**Key points:** the status comes from the WF2 policy engine; WF3 never changes the rule decision on its own.",
+        "height": 760,
+        "width": 1100,
+        "color": "#DDEEFF"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        416
+      ],
+      "id": "a93bfbea-c6e9-46fd-a5b2-c924e68ecdc6",
+      "name": "Sticky Note 2bc941"
+    },
+    {
+      "parameters": {
+        "content": "## 02 / Human approval (R3, R4, R6)\n\n**Nodes:** Telegram - Approval Request, Code - Apply Decision, If - Reply To Send\n\n**Key points:** Custom Form: Decision, Your name, Edited reply, Comment. Approve → Approved & sent; Reject with text → Rejected; Reject without text → Manual review.",
+        "height": 928,
+        "width": 660,
+        "color": "#FFF2C8"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        320
+      ],
+      "id": "adb40ddc-a177-4616-b225-34ec37a4e946",
+      "name": "Sticky Note 53b78b"
+    },
+    {
+      "parameters": {
+        "content": "## 03 / Email and update\n\n**Nodes:** Send Email - Reply To Customer, Code - Shape Ticket Update, HTTP Request - Update Ticket, error branch\n\n**Key points:** same email for automatic and approved replies; failures go to error_log.",
+        "height": 916,
+        "width": 1344,
+        "color": "#E3F3E8"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        320
+      ],
+      "id": "3566c940-14d5-4021-935f-174ca0fd4d1b",
+      "name": "Sticky Note cd734e"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "53138d41-ca44-4296-8a12-78b4125ed953",
+              "name": "execution_url",
+              "value": "={{ $('Config - Reply Settings').first().json.n8n_base_url + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "f05efc31-bed8-4cf6-a8fd-2b40bfa2c54c",
+              "name": "execution_id",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2656,
+        1008
+      ],
+      "id": "ae77b2a8-f1d6-4039-81b6-8eeae7012228",
+      "name": "Set - Add Execution URL (Delivery)",
+      "notesInFlow": true,
+      "notes": "Adds the execution id and URL to the error row, as the brief requires for error_log."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger - Ticket From WF2": {
+      "main": [
+        [
+          {
+            "node": "Config - Reply Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config - Reply Settings": {
+      "main": [
+        [
+          {
+            "node": "Supabase - Get Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase - Get Ticket": {
+      "main": [
+        [
+          {
+            "node": "Code - Ticket Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Ticket Context": {
+      "main": [
+        [
+          {
+            "node": "Switch - Route By Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Route By Status": {
+      "main": [
+        [
+          {
+            "node": "Code - Prepare Automatic Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Prepare Automatic Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Manual Review Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Prepare Automatic Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Email - Reply To Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Approval Request": {
+      "main": [
+        [
+          {
+            "node": "Code - Apply Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Apply Decision": {
+      "main": [
+        [
+          {
+            "node": "If - Reply To Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If - Reply To Send": {
+      "main": [
+        [
+          {
+            "node": "Send Email - Reply To Customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Shape No-Email Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email - Reply To Customer": {
+      "main": [
+        [
+          {
+            "node": "Code - Shape Ticket Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Error From Email Or Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Shape Ticket Update": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Update Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Shape No-Email Update": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Update Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Update Ticket": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Code - Error From Email Or Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Error From Email Or Update": {
+      "main": [
+        [
+          {
+            "node": "Set - Add Execution URL (Delivery)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Add Execution URL (Delivery)": {
+      "main": [
+        [
+          {
+            "node": "Supabase - Log Delivery Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Sofia",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "NB10AhjRwsE60sRZ"
+  },
+  "versionId": "b15a16f8-3af6-49c0-bf31-c85fc3c2a41a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "48f6028615cc7a617c081fd53321b15aacf01132d01531dc7c2511885f2073e1"
+  },
+  "nodeGroups": [],
+  "id": "4RzCa46RjQOEkchf",
+  "tags": []
+}

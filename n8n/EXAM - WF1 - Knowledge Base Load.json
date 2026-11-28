@@ -1,0 +1,397 @@
+{
+  "name": "EXAM - WF1 - Knowledge Base Load",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        112,
+        832
+      ],
+      "id": "5893a2e0-8c0e-4044-a306-0e33bf687e62",
+      "name": "Manual Trigger - Start KB Load",
+      "notesInFlow": true,
+      "notes": "Run manually whenever the handbook changes.\nSafe to re-run: old chunks of the same source are deleted first."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a6a069b8-8802-4cde-8a3a-07d8149785c2",
+              "name": "kb_table",
+              "value": "kb_documents",
+              "type": "string"
+            },
+            {
+              "id": "3fd8f034-4f03-48fb-be5c-b8be74a3710d",
+              "name": "kb_source",
+              "value": "hometech-support-handbook",
+              "type": "string"
+            },
+            {
+              "id": "97291247-b2e5-4098-8e0f-4b2e6216caae",
+              "name": "embedding_model",
+              "value": "text-embedding-3-small",
+              "type": "string"
+            },
+            {
+              "id": "2ecc8a9b-bf88-48c7-ada9-60cbbd3fba2c",
+              "name": "embedding_dimensions",
+              "value": 1536,
+              "type": "number"
+            },
+            {
+              "id": "6213a02a-9391-4f00-b809-21c1e02b96ed",
+              "name": "timezone",
+              "value": "Europe/Sofia",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        352,
+        832
+      ],
+      "id": "2a6ad87f-b2b6-4eab-9055-217b631e3ea4",
+      "name": "Config - KB Load Settings",
+      "notesInFlow": true,
+      "notes": "Central settings: target table, KB source id, embedding model (must match the query side in WF2: text-embedding-3-small, 1536 dims)."
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "kb_documents",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source",
+              "condition": "eq",
+              "keyValue": "={{ $json.kb_source }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        592,
+        832
+      ],
+      "id": "9f780e8e-178c-4ba9-af64-23a7aff43c1c",
+      "name": "Supabase - Delete Old KB Chunks",
+      "notesInFlow": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "J3StMIdxncEiEViD",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "No duplicates on re-run: deletes all chunks of this source before loading (delete-and-reload by source).\nAlways Output Data is ON so the first run (nothing to delete) continues."
+    },
+    {
+      "parameters": {
+        "jsCode": "// HomeTech support handbook (exam Appendix A), one item per section / FAQ entry.\n// Source of truth for RAG. Do not add facts that are not in the handbook.\nconst cfg = $('Config - KB Load Settings').first().json;\nconst sections = [\n  {\n    \"id\": 1,\n    \"section\": \"1. Работно време и контакти\",\n    \"text\": \"Поддръжката работи от понеделник до петък, 09:00–18:00. На запитвания, получени извън работно време, се отговаря в следващия работен ден. Целево време за първи отговор: 1 работен ден; за спешни случаи: 4 работни часа. Телефон: +359 2 000 0000 (измислен). Имейл: support@hometech.example.\"\n  },\n  {\n    \"id\": 2,\n    \"section\": \"2. Доставка\",\n    \"text\": \"Поръчките се изпращат до 1 работен ден. Доставката в България отнема 1–2 работни дни, в други държави от ЕС – 3–6 работни дни. Всяка поръчка получава номер за проследяване по имейл при изпращането. Ако пратката не е мърдала 5 работни дни, клиентът трябва да се свърже с поддръжката с номера на поръчката; тогава отваряме проверка с куриера, която отнема до 7 работни дни. Доставката е безплатна за поръчки над €50; иначе струва €4.90.\"\n  },\n  {\n    \"id\": 3,\n    \"section\": \"3. Връщане на стока и пари\",\n    \"text\": \"Клиентът може да върне всеки продукт до 30 дни от датата на покупка без да посочва причина, ако продуктът е комплектен и неповреден. За да започне връщане, клиентът отговаря на имейла от поддръжката с номера на поръчката; ние изпращаме предплатен етикет за връщане. Парите се възстановяват по оригиналния начин на плащане в рамките на 5–7 работни дни след като върнатият продукт пристигне в склада ни. Таксата за доставка не се възстановява, освен ако продуктът е бил дефектен.\"\n  },\n  {\n    \"id\": 4,\n    \"section\": \"4. Гаранция\",\n    \"text\": \"Всички продукти имат 24-месечна гаранция от датата на покупка. Гаранцията покрива производствени дефекти. Тя не покрива физически повреди (изпускане, пукнатини), повреди от вода или от отваряне на устройството. Гаранционните случаи се проверяват от сервизния ни екип до 10 работни дни; продуктът се ремонтира или заменя. След изтичане на гаранцията предлагаме платен ремонт: таксата за диагностика е €15 и се приспада от цената на ремонта, ако клиентът го приеме.\"\n  },\n  {\n    \"id\": 5,\n    \"section\": \"5. Фактури\",\n    \"text\": \"Фактура се изпраща автоматично по имейл с всяка поръчка. За фирмена фактура при поръчката се въвеждат име на фирмата и ДДС номер; фактурите не могат да се променят по-късно от 5 дни след датата на покупка. Клиентът може да поиска копие на фактура от поддръжката по всяко време.\"\n  },\n  {\n    \"id\": 6,\n    \"section\": \"6. Често задавани въпроси за продуктите – HT Thermo 2 (смарт термостат) показва „No Wi-Fi“\",\n    \"text\": \"HT Thermo 2 (смарт термостат) показва „No Wi-Fi“: термостатът работи само с Wi-Fi мрежи на 2.4 GHz. Проверете дали рутерът излъчва мрежа на 2.4 GHz, след това задръжте бутона за меню 10 секунди, за да рестартирате настройката на Wi-Fi.\"\n  },\n  {\n    \"id\": 7,\n    \"section\": \"6. Често задавани въпроси за продуктите – HT Cam Outdoor е offline в приложението\",\n    \"text\": \"HT Cam Outdoor е offline в приложението: проверете захранващия адаптер, след това приближете рутера или добавете Wi-Fi усилвател; камерата има нужда от сигнал поне 2 чертички. Ако остане offline, натиснете бутона за reset за 15 секунди и добавете камерата отново в приложението.\"\n  },\n  {\n    \"id\": 8,\n    \"section\": \"6. Често задавани въпроси за продуктите – HT Plug Mini не се сдвоява\",\n    \"text\": \"HT Plug Mini не се сдвоява: контактът трябва да е в режим на сдвояване (светодиодът мига бързо). Задръжте бутона 6 секунди, докато светодиодът започне да мига бързо, и добавете устройството в приложението до 3 минути.\"\n  },\n  {\n    \"id\": 9,\n    \"section\": \"6. Често задавани въпроси за продуктите – Фърмуер на HT Hub\",\n    \"text\": \"Фърмуер на HT Hub: обновленията се инсталират автоматично през нощта между 02:00 и 04:00. По време на обновление устройствата може да са недостъпни до 5 минути.\"\n  },\n  {\n    \"id\": 10,\n    \"section\": \"7. Тон на комуникация\",\n    \"text\": \"Отговорите са приятелски, кратки (до 150 думи) и на езика на клиента. Обръщаме се към клиента с малкото му име. Никога не обещаваме нещо, което го няма в този наръчник (напр. отстъпки, по-бърза доставка или изключения от срока за връщане). Подпис: „Екипът по поддръжка на HomeTech“.\"\n  }\n];\nreturn sections.map((s) => ({ json: { section_id: s.id, section: s.section, text: s.text, source: cfg.kb_source } }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        832
+      ],
+      "id": "fcdd0c63-5220-4589-805e-ce9f48b8bfdf",
+      "name": "Code - Handbook Sections",
+      "notesInFlow": true,
+      "notes": "Handbook text kept in the node (allowed by the brief). Outputs one item per section with section + source metadata."
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "kb_documents",
+          "mode": "list",
+          "cachedResultName": "kb_documents"
+        },
+        "options": {
+          "queryName": "match_kb_documents"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        1088,
+        832
+      ],
+      "id": "2d3d8920-cee7-4d4f-8331-207feb98a441",
+      "name": "Supabase Vector Store - Insert KB Chunks",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "J3StMIdxncEiEViD",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Splits, embeds and stores the handbook in kb_documents (pgvector).\nExpected output: one item per stored chunk."
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        1056
+      ],
+      "id": "a26274a1-9947-4061-a4bd-f1e1270cf799",
+      "name": "Embeddings OpenAI - KB Chunks",
+      "notesInFlow": true,
+      "credentials": {
+        "openAiApi": {
+          "id": "UhS3JU88xCqUp4sU",
+          "name": "OpenAI account"
+        }
+      },
+      "notes": "Embedding model text-embedding-3-small (1536 dims = column size). The same model is used for search in WF2."
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.section }}\n{{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $json.source }}"
+              },
+              {
+                "name": "section",
+                "value": "={{ $json.section }}"
+              },
+              {
+                "name": "section_id",
+                "value": "={{ $json.section_id }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        1056
+      ],
+      "id": "f156c461-c611-4e84-82c5-a30e89ae276f",
+      "name": "Default Data Loader - Handbook Section",
+      "notesInFlow": true,
+      "notes": "Document text = section title + section text. Metadata: source, section, section_id (used for de-duplication and citations)."
+    },
+    {
+      "parameters": {
+        "chunkSize": 700,
+        "chunkOverlap": 100,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        1264
+      ],
+      "id": "d0a6a039-23eb-4e0e-a958-8f77fa1a1c06",
+      "name": "Recursive Character Text Splitter - KB Chunks",
+      "notesInFlow": true,
+      "notes": "Chunk size 700 / overlap 100: short sections stay whole, longer ones are split with overlap."
+    },
+    {
+      "parameters": {
+        "jsCode": "// One summary item after all chunks are stored.\nconst cfg = $('Config - KB Load Settings').first().json;\nreturn [{ json: { ok: true, source: cfg.kb_source, table: cfg.kb_table, stored_chunks: $input.all().length, loaded_at: $now.setZone(cfg.timezone).toFormat('yyyy-LL-dd HH:mm:ss') } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        832
+      ],
+      "id": "0bf6eccf-97df-4715-86a6-15672795ea25",
+      "name": "Code - Load Summary",
+      "notesInFlow": true,
+      "notes": "Summary for the run log: source, table, number of stored chunks, time (Europe/Sofia)."
+    },
+    {
+      "parameters": {
+        "content": "## EXAM - WF1 / Knowledge Base Load\n\n**Purpose:** Loads the HomeTech support handbook (exam Appendix A) into Supabase pgvector for RAG.\n\n**Flow:** Manual Trigger → Config → Delete old chunks by source → Handbook sections → Text splitter + Embeddings → kb_documents → Summary\n\n**Environment:** Self-hosted n8n 2.49.5 (Docker)\n**AI Model:** OpenAI text-embedding-3-small (1536 dims)\n**Database:** Supabase - kb_documents, function match_kb_documents\n**Credentials:** Supabase API account · OpenAI account\n**Error Workflow:** EXAM - WF9 - Error Handler\n\n**Status:** Validated - ran twice, 10 chunks both times (ids 1-10, then 11-20), no duplicates.",
+        "height": 360,
+        "width": 620,
+        "color": "#EDE3FF"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        48,
+        176
+      ],
+      "id": "dcb6fb96-bbf6-458a-ad6a-5b8dccbfca17",
+      "name": "Sticky 5370"
+    },
+    {
+      "parameters": {
+        "content": "## 01 / Settings & de-duplication\n\n**Nodes:** Manual Trigger - Start KB Load, Config - KB Load Settings, Supabase - Delete Old KB Chunks\n\n**Key points:** delete-and-reload by `source`, so a re-run never creates duplicates.\n\n**Expected output:** empty KB for this source, settings passed on.",
+        "height": 584,
+        "width": 720,
+        "color": "#DDEEFF"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        48,
+        560
+      ],
+      "id": "a932fd8f-234d-4c13-bdb6-2c473f77d065",
+      "name": "Sticky 39a5"
+    },
+    {
+      "parameters": {
+        "content": "## 02 / Split, embed, store\n\n**Nodes:** Code - Handbook Sections, Supabase Vector Store - Insert KB Chunks, Embeddings OpenAI - KB Chunks, Default Data Loader - Handbook Section, Recursive Character Text Splitter - KB Chunks, Code - Load Summary\n\n**Key points:** one document per handbook section; metadata source / section / section_id; same embedding model as the search side.\n\n**Expected output:** chunks stored in kb_documents + one summary item.",
+        "height": 920,
+        "width": 860,
+        "color": "#E3F3E8"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        560
+      ],
+      "id": "74166f16-1838-406c-8438-89f60bd5263b",
+      "name": "Sticky 9a98"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger - Start KB Load": {
+      "main": [
+        [
+          {
+            "node": "Config - KB Load Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config - KB Load Settings": {
+      "main": [
+        [
+          {
+            "node": "Supabase - Delete Old KB Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase - Delete Old KB Chunks": {
+      "main": [
+        [
+          {
+            "node": "Code - Handbook Sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Handbook Sections": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store - Insert KB Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store - Insert KB Chunks": {
+      "main": [
+        [
+          {
+            "node": "Code - Load Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI - KB Chunks": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store - Insert KB Chunks",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader - Handbook Section": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store - Insert KB Chunks",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter - KB Chunks": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader - Handbook Section",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "NB10AhjRwsE60sRZ",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "Europe/Sofia"
+  },
+  "versionId": "88f525e4-64c2-48ea-a58e-08537412d74f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "48f6028615cc7a617c081fd53321b15aacf01132d01531dc7c2511885f2073e1"
+  },
+  "nodeGroups": [],
+  "id": "qpD0oCr17wGXxKkl",
+  "tags": []
+}

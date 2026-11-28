@@ -12,6 +12,7 @@ Every correction the product owner made to a Claude Code plan, with the business
 ### Correction 1 - plain hyphen everywhere
 - **Changed to:** only "-" (never en or em dashes) in all text we produce: UI in both languages, validation and API messages, docs, README, CLAUDE.md, commit messages, PR descriptions and code comments. `npm run check:dashes` scans the whole repo (except node_modules, .next and docs/assignment) and runs before every commit.
 - **Why:** one consistent style in everything customers and mentors read.
+- **Exception (owner, during testing):** `n8n/EXAM - WF1 - Knowledge Base Load.json` is excluded from `check:dashes` because it holds the support handbook verbatim from the assignment (like `docs/assignment`). All other n8n exports are checked, and WF-2 normalises dashes in every AI reply ("Code - Normalize Dashes").
 
 ### Correction 2 - bilingual site, Bulgarian (default) and English
 - **Changed to:** locale routes /bg and /en; "/" redirects by Accept-Language (default bg); language switcher that keeps the page; `<html lang>` and hreflang per locale; all public text from one dictionary per locale; the form sends `locale` to /api/tickets, the API answers in that locale and forwards it to n8n; new nullable column `tickets.ui_locale`. Staff dashboard may stay Bulgarian.

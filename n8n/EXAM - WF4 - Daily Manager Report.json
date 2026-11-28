@@ -1,0 +1,364 @@
+{
+  "name": "EXAM - WF4 - Daily Manager Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "96b83276-e58e-48fd-b7b3-0a81e415ca4d",
+      "name": "Schedule Trigger - Daily 08:00",
+      "notesInFlow": true,
+      "notes": "Runs every day at 08:00 Europe/Sofia."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "31ca2fc4-77b0-4132-9bab-1cdbbe231ba0",
+              "name": "manager_email",
+              "value": "eliankurtev@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "ccfad661-c21b-4193-9238-c26b0e2b7715",
+              "name": "from_email",
+              "value": "support@eliankurtev.com",
+              "type": "string"
+            },
+            {
+              "id": "906e2150-cb04-4e0e-9258-417fc3ef35e2",
+              "name": "timezone",
+              "value": "Europe/Sofia",
+              "type": "string"
+            },
+            {
+              "id": "c3c32a27-c73e-42e7-b13b-dca168de0fde",
+              "name": "report_day_offset",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "920998ae-d4e9-41cf-b1eb-09e18bde7da9",
+              "name": "supabase_url",
+              "value": "https://asqapieguklbprkbnqtr.supabase.co",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        208,
+        0
+      ],
+      "id": "f7a670d1-d47b-4f39-9dd4-042792da5a76",
+      "name": "Config - Daily Report Settings",
+      "notesInFlow": true,
+      "notes": "Central settings: manager email, sender, timezone, report_day_offset (1 = yesterday), Supabase URL."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Report period = one calendar day in Europe/Sofia (yesterday when report_day_offset = 1).\nconst cfg = $input.first().json;\nconst tz = cfg.timezone || 'Europe/Sofia';\nconst day = DateTime.now().setZone(tz).startOf('day').minus({ days: Number(cfg.report_day_offset ?? 1) });\nreturn [{ json: {\n  ...cfg,\n  report_date: day.toFormat('yyyy-MM-dd'),\n  report_date_bg: day.setLocale('bg').toFormat('d MMMM yyyy'),\n  start_utc: day.toUTC().toISO(),\n  end_utc: day.plus({ days: 1 }).toUTC().toISO(),\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "839f17dc-ef59-493d-acb8-0a87417dfe69",
+      "name": "Code - Report Period",
+      "notesInFlow": true,
+      "notes": "Calculates the report day in Europe/Sofia with Luxon and its UTC start/end for the query."
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.supabase_url }}/rest/v1/tickets?select=ticket_number,created_at,status,department,urgency,sentiment,policy_rule,refund_requested,refund_amount_eur,ai_summary&created_at=gte.{{ $json.start_utc }}&created_at=lt.{{ $json.end_utc }}&order=created_at.asc",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        656,
+        0
+      ],
+      "id": "a4b9bf82-6da1-453c-b44c-56d49846e9c8",
+      "name": "HTTP Request - Get Report Tickets",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "J3StMIdxncEiEViD",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Reads the tickets of the report day from Supabase REST (service credential). Always Output Data, so a day without tickets still sends a report."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic numbers for the report: the AI only writes the summary, never the counts.\nconst p = $('Code - Report Period').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r.ticket_number);\nconst count = (key) => rows.reduce((acc, r) => { const k = r[key] ?? 'Не е определено'; acc[k] = (acc[k] || 0) + 1; return acc; }, {});\nconst fmt = (obj) => Object.entries(obj).map(([k, v]) => `- ${k}: ${v}`).join('\\n') || '- няма';\nconst refunds = rows.filter((r) => r.refund_requested);\nconst refundSum = refunds.reduce((s, r) => s + Number(r.refund_amount_eur || 0), 0);\nconst open = rows.filter((r) => !['Closed', 'Approved & sent', 'Rejected'].includes(r.status));\nconst stats = [\n  `Запитвания за ${p.report_date_bg}: ${rows.length}`,\n  `От тях все още отворени: ${open.length}`,\n  `Искания за връщане на пари: ${refunds.length} (общо ${refundSum.toFixed(2)} EUR)`,\n  '', 'По статус:', fmt(count('status')),\n  '', 'По отдел:', fmt(count('department')),\n  '', 'По спешност:', fmt(count('urgency')),\n].join('\\n');\nconst details = rows.map((r) => `${r.ticket_number} | ${r.status} | ${r.department ?? '-'} | ${r.urgency ?? '-'} | ${r.policy_rule ?? '-'} | ${r.ai_summary ?? 'без резюме'}`).join('\\n');\nreturn [{ json: { report_date_bg: p.report_date_bg, ticket_count: rows.length, stats, details: details || 'Няма запитвания за този ден.' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        0
+      ],
+      "id": "82d37361-f481-4aa5-9e2b-35df27fd0eca",
+      "name": "Code - Build Report Stats",
+      "notesInFlow": true,
+      "notes": "Deterministic counts by status, department, urgency, open tickets and refunds. The AI never calculates numbers."
+    },
+    {
+      "parameters": {
+        "options": {
+          "summarizationMethodAndPrompts": {
+            "values": {
+              "summarizationMethod": "stuff",
+              "prompt": "Write a short daily report in Bulgarian for the HomeTech support manager, based only on the data below. Give 4-6 bullet points: the main topics of the requests, what is urgent or still open and needs attention today, refund requests, and one practical recommendation. Do not invent numbers. Use only the plain hyphen \"-\".\n\n\"{text}\"\n\nREPORT:"
+            }
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainSummarization",
+      "typeVersion": 2.1,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "58516d38-8d09-4e3d-be8b-9df444315011",
+      "name": "Summarization Chain - Daily Summary",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "notesInFlow": true,
+      "notes": "Writes 4-6 bullet points for the manager from the stats and ticket list (Stuff method, gpt-4.1-mini)."
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config - Daily Report Settings').first().json.from_email }}",
+        "toEmail": "={{ $('Config - Daily Report Settings').first().json.manager_email }}",
+        "subject": "=HomeTech - Дневен отчет за {{ $('Code - Build Report Stats').first().json.report_date_bg }}",
+        "emailFormat": "text",
+        "text": "={{ $('Code - Build Report Stats').first().json.stats }}\n\nОбобщение (AI):\n{{ $json.output.text }}\n\nЗапитвания:\n{{ $('Code - Build Report Stats').first().json.details }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1520,
+        0
+      ],
+      "id": "4ecf439f-aa44-4131-b08d-292b29ecfec5",
+      "name": "Send Email - Daily Report",
+      "webhookId": "f62fb02d-1827-472a-9d17-4b05325e5c09",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "notesInFlow": true,
+      "credentials": {
+        "smtp": {
+          "id": "wVp3S2SFyCsH0yda",
+          "name": "SMTP account - Resend"
+        }
+      },
+      "notes": "Emails the report to the manager via Resend, no n8n attribution."
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1152,
+        224
+      ],
+      "id": "17761fe5-b5ae-4f38-89a4-d411a075f702",
+      "name": "OpenAI Chat Model - Daily Report",
+      "notesInFlow": true,
+      "credentials": {
+        "openAiApi": {
+          "id": "UhS3JU88xCqUp4sU",
+          "name": "OpenAI account"
+        }
+      },
+      "notes": "Writes 4-6 bullet points for the manager from the stats and ticket list (Stuff method, gpt-4.1-mini)."
+    },
+    {
+      "parameters": {
+        "content": "## 01 / Period and data\nNodes: Schedule Trigger, Config, Code - Report Period, HTTP Request - Get Report Tickets\nExpected output: all tickets created on the report day (Europe/Sofia).",
+        "height": 384,
+        "width": 928,
+        "color": "#DDEEFF"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -160
+      ],
+      "id": "2af79c81-3cbc-4620-99e0-c84258138c50",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## 02 / Stats, summary, email\nNodes: Code - Build Report Stats, Summarization Chain + OpenAI model, Send Email\nExpected output: email with exact counts + AI summary + ticket list.\nValidation: manual run with 19 tickets on 2026-11-28 - report received. PASS.",
+        "height": 608,
+        "width": 928,
+        "color": "#E3F3E8"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        864,
+        -160
+      ],
+      "id": "6e59f953-b34d-4d75-b163-ff4e7f9bcc33",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## EXAM - WF4 / Daily Manager Report (extra feature)\n**Lecture:** Final exam - section 4, extra value for the customer\n**Purpose:** every day at 08:00 (Europe/Sofia) emails the support manager a summary of yesterday's tickets.\n**Flow:** Schedule Trigger -> Config -> Code - Report Period (Luxon) -> HTTP Request (Supabase REST, tickets of the day) -> Code - Build Report Stats (deterministic counts) -> Summarization Chain (gpt-4.1-mini) -> Send Email (Resend).\n**Principle:** numbers come from code, the AI only writes the summary.\n**Environment:** Self-hosted n8n 2.49.5 (Docker), https://n8n.eliankurtev.com\n**AI Model:** OpenAI gpt-4.1-mini (Summarization Chain, Stuff method)\n**Database:** Supabase - tickets (read only)\n**Credentials:** Supabase API account, OpenAI account, SMTP account - Resend\n**Error Workflow:** EXAM - WF9 - Error Handler\n**Output:** plain-text email to the manager - counts by status, department, urgency, refunds + AI summary + ticket list.\n**Status:** Validated - manual run with the 19 tickets of 2026-11-28, report email received. report_day_offset set back to 1 (yesterday).",
+        "height": 384,
+        "width": 928,
+        "color": "#EDE3FF"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -576
+      ],
+      "id": "525848ce-7724-4d0a-8b2a-777a4433be7b",
+      "name": "Sticky Note2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger - Daily 08:00": {
+      "main": [
+        [
+          {
+            "node": "Config - Daily Report Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config - Daily Report Settings": {
+      "main": [
+        [
+          {
+            "node": "Code - Report Period",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Report Period": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Get Report Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Get Report Tickets": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Report Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Build Report Stats": {
+      "main": [
+        [
+          {
+            "node": "Summarization Chain - Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarization Chain - Daily Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Email - Daily Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model - Daily Report": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summarization Chain - Daily Summary",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "NB10AhjRwsE60sRZ",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "Europe/Sofia"
+  },
+  "versionId": "8918c457-f73c-45f7-a92a-de03b80bda4a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "48f6028615cc7a617c081fd53321b15aacf01132d01531dc7c2511885f2073e1"
+  },
+  "nodeGroups": [],
+  "id": "wtb2uagI92avIKzd",
+  "tags": []
+}

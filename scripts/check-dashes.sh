@@ -3,6 +3,8 @@
 # Usage: scripts/check-dashes.sh            - scan tracked and untracked files
 #        scripts/check-dashes.sh --stdin    - scan text from stdin (commit message, PR body)
 # AGENTS.md is generated and re-added by `next dev` (third-party text), so it is excluded.
+# The WF1 export holds the support handbook verbatim from the assignment (Appendix A, like docs/assignment),
+# so it is excluded too. Every other n8n export is checked; WF-2 normalises dashes in the AI output.
 set -euo pipefail
 
 PATTERN=$'\xe2\x80\x93|\xe2\x80\x94'
@@ -19,6 +21,7 @@ fi
 cd "$(dirname "$0")/.."
 FILES=$(git ls-files --cached --others --exclude-standard \
   | grep -vE '^(node_modules/|\.next/|docs/assignment/|AGENTS\.md$)' \
+  | grep -vxF 'n8n/EXAM - WF1 - Knowledge Base Load.json' \
   | grep -vE '\.(png|jpe?g|webp|ico|gif|woff2?|xlsx|docx|pdf)$' || true)
 
 if [[ -z "$FILES" ]]; then
