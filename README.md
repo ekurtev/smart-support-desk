@@ -13,7 +13,8 @@ n8n WF-2: R1 order check -> ticket row (New) + number back to the customer -> in
           -> handbook RAG (pgvector top 8 -> Cohere rerank -> best 4) -> draft -> rules R2-R8 -> ticket update
 n8n WF-3: auto-answer (Resend email) or Telegram approval (Approve / Approve with edit / Reject with edit) -> email -> ticket update
 Staff browser --Supabase Auth + RLS + Realtime (publishable key)--> Supabase (Postgres + pgvector)
-Any n8n failure --> Error workflow --> error_log + Telegram notice
+n8n WF-4: daily 08:00 report for the manager (stats + AI summary) by email
+Any n8n failure --> WF-9 Error Handler --> error_log + Telegram notice
 ```
 - The browser never talks to n8n and never sees its URL; the public pages never talk to Supabase directly.
 - Supabase holds `orders`, `tickets`, `kb_documents` (+ `match_kb_documents`), `security_log`, `error_log`, `support_staff` and the function `track_ticket`. Schema changes are in [supabase/migrations](supabase/migrations).
@@ -22,11 +23,12 @@ Any n8n failure --> Error workflow --> error_log + Telegram notice
 | Workflow | Trigger | What it does |
 |---|---|---|
 | WF-1 Knowledge base load | Manual Trigger (run by hand) | Deletes the old chunks of the same `source`, then splits the support handbook into sections, embeds them and stores them in `kb_documents` (10 sections, metadata `source`, `section`, `section_id`). Safe to re-run. |
-| WF-2 Intake and triage (v1.2.0) | Webhook POST `/webhook/support-ticket` (Header Auth `X-Webhook-Secret`) | R1 order + email check (404 `ORDER_NOT_FOUND`, no ticket); inserts the ticket as `New` and answers the webhook with the number and the expected response time from its Config node; prompt-injection check first (hit -> `security_log`, Manual review, no AI draft); AI triage (department, sentiment + strength + confidence, urgency, language); handbook RAG: vector top 8 -> Cohere reranker -> best 4; AI draft with a full-name greeting, formal address, no handbook mention and no refund promise before approval; "Code - Normalize Dashes"; deterministic rules R6 (strong negative, regardless of the others) then R2-R5, R7, R8; updates the ticket. |
-| WF-3 Reply and human approval (v1.1.0) | Execute Workflow Trigger with `ticket_id`, started by WF-2 node "Execute Workflow - Start Reply Flow" (Wait For Sub-Workflow Completion off, so WF-2 finishes without waiting for the email or the human) | Auto-answered (R2, R5 rejection, R7): sends the reply by email (Resend) and stores `final_reply` / `handled_by`. Waiting for approval / Manual review: Telegram request with rule, reason, summary and draft; Approve, Approve with edited text or Reject with edited reply; the status is updated only after a successful send. `example.*` test addresses are redirected to `delivered@resend.dev`. |
-| Error workflow | Error Trigger | Writes `error_log` (workflow, node, code, message, execution) and sends a Telegram notice. |
+| WF-2 Intake and triage (v1.2.5) | Webhook POST `/webhook/support-ticket` (Header Auth `X-Webhook-Secret`) | R1 order + email check (404 `ORDER_NOT_FOUND`, no ticket); inserts the ticket as `New` and answers the webhook with the number and the expected response time from its Config node; prompt-injection check first (hit -> `security_log`, Manual review, no AI draft); AI triage (department, sentiment + strength + confidence, urgency, language); handbook RAG: vector top 8 -> Cohere reranker -> best 4; AI draft with a full-name greeting, formal address, no handbook mention and no refund promise before approval; "Code - Normalize Dashes"; deterministic rules R6 (strong negative, regardless of the others) then R2-R5, R7, R8; updates the ticket. |
+| WF-3 Reply and human approval (v1.1.4) | Execute Workflow Trigger with `ticket_id`, started by WF-2 node "Execute Workflow - Start Reply Flow" (Wait For Sub-Workflow Completion off, so WF-2 finishes without waiting for the email or the human) | Auto-answered (R2, R5 rejection, R7): sends the reply by email (Resend) and stores `final_reply` / `handled_by`. Waiting for approval / Manual review: Telegram request with rule, reason, summary and draft; Approve, Approve with edited text or Reject with edited reply; the status is updated only after a successful send. `example.*` test addresses are redirected to `delivered@resend.dev`. |
+| WF-4 Daily manager report (extra) | Schedule Trigger, daily 08:00 Europe/Sofia | Report for the previous day: deterministic counts by status, department, urgency, open tickets and refunds, plus 4-6 AI summary bullets (Summarization Chain), emailed to the manager via Resend. |
+| WF-9 Error Handler | Error Trigger (error workflow of WF-1 to WF-4) | Writes `error_log` (workflow, node, code, message, execution id and URL) and sends a Telegram notice. |
 
-Exports: see [n8n/](n8n/).
+Exports and the pre-commit checks: see [n8n/README.md](n8n/README.md).
 
 ## Variables and credentials
 Names only - values live in `.env.local` (local), Vercel project settings and n8n Credentials.
@@ -104,6 +106,7 @@ Full list with reasons: [docs/corrections.md](docs/corrections.md). In short:
 - **Track a request** (`/bg/track`, `/en/track`) - see above.
 - **Reranking** in WF-2: vector search top 8 (OpenAI embeddings in Supabase pgvector) -> Cohere reranker -> best 4 handbook sections for the draft ([screenshot](docs/evidence/n8n-reranker-execution.png), regression in [docs/testing.md](docs/testing.md)).
 - **Telegram approvals** with Approve / edit / Reject and error notices.
+- **Daily manager report** (WF-4) by email every morning.
 - **Live staff dashboard** with Realtime, stats and filters.
 
 ## Limitations and next steps
