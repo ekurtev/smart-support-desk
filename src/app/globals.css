@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/*
+ * Palette chosen for WCAG AAA text contrast (>= 7:1 on white / slate-50):
+ *   ink  #0f172a (slate-900)  ~17:1     muted #334155 (slate-700) ~10:1
+ *   brand #1e3a8a (blue-900) ~10:1      error #7f1d1d (red-900)   ~10:1
+ *   ok   #14532d (green-900) ~9:1       warn  #78350f (amber-900) ~9:1
+ * Non-text UI (borders, focus) >= 3:1.
+ */
+@theme {
+  --color-ink: #0f172a;
+  --color-muted: #334155;
+  --color-brand: #1e3a8a;
+  --color-brand-dark: #172554;
+  --color-error: #7f1d1d;
+  --color-ok: #14532d;
+  --color-warn: #78350f;
+  --color-line: #64748b;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: #f8fafc;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+}
+
+/* Visible focus for keyboard users on every interactive element. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
