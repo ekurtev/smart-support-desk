@@ -17,7 +17,6 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
           <Link
             href={`/${locale}`}
-            aria-label={dict.header.homeLink}
             className="inline-flex min-h-11 items-center gap-2 text-lg font-bold text-ink"
           >
             <span aria-hidden="true" className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-brand text-white">
@@ -25,6 +24,7 @@ export default async function PublicLayout({ children, params }: LayoutProps<"/[
             </span>
             <span>
               {dict.header.brand} <span className="font-normal text-muted">{dict.header.brandSuffix}</span>
+              <span className="sr-only">{dict.header.homeHint}</span>
             </span>
           </Link>
           <LanguageSwitcher locale={locale} label={dict.header.switchTo} ariaLabel={dict.header.switchAria} />
