@@ -1,5 +1,7 @@
 # Smart Support Desk (HomeTech PoC)
 
+**Live:** https://smart-support-desk-nu.vercel.app (Vercel, region fra1) - public support form at [/bg](https://smart-support-desk-nu.vercel.app/bg) and [/en](https://smart-support-desk-nu.vercel.app/en).
+
 ## What it does
 _TODO (2-3 sentences)._ A customer of HomeTech submits a support request in Bulgarian or English; n8n checks the order, screens the message for prompt injection, triages it with AI (department, sentiment, urgency), drafts a reply from the support handbook (RAG) and applies the refund and warranty rules R1-R8. Support staff see every ticket in a live dashboard and approve what needs a human.
 
@@ -30,7 +32,7 @@ Names only - values live in `.env.local` (local), Vercel project settings and n8
 _TODO._
 
 ## Deploy
-_TODO._
+Production: https://smart-support-desk-nu.vercel.app - Vercel Git integration on `ekurtev/smart-support-desk`, every merge to `main` deploys to production; region fra1 via `vercel.json`. Environment variables are set in the Vercel project settings (names in the table above). _TODO: details._
 
 ## Security
 _TODO - details below are the agreed design._

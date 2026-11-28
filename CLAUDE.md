@@ -2,6 +2,10 @@
 
 PoC for HomeTech (smart-home web shop): a customer submits a support request, n8n triages it with AI (RAG over the support handbook + deterministic rules R1-R8) and stores a ticket in Supabase; staff see tickets in a live dashboard.
 
+## Production
+- https://smart-support-desk-nu.vercel.app (Vercel Git integration, `main` deploys to production).
+- Do not submit the live form to n8n for testing unless the owner says WF-2 is ready.
+
 ## Stack
 - Next.js 16 (App Router, TypeScript, Tailwind v4) on Vercel, region fra1 (`vercel.json`).
 - Supabase project `asqapieguklbprkbnqtr` (Postgres + pgvector, Auth, Realtime). Shared project: other courses own `lc4_*`, `lc5_*`, `lc6_*` objects.
