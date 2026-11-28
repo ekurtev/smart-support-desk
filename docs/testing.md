@@ -264,3 +264,10 @@ Observations:
 | `/en/ai-transparency` | readable text at phone width; the "Where we use AI" table scrolls sideways inside its own region (scroll bar visible), the page itself does not | [mobile-en-ai-transparency.png](evidence/mobile-en-ai-transparency.png) |
 
 Inputs use 16 px text, so iOS does not zoom when a field gets focus; no horizontal page scroll on any of the three pages. Observation: the first table column ("Task") of the AI transparency page is only visible after scrolling the table sideways - allowed for data tables (WCAG 1.4.10 exception), could be improved later with stacked rows on small screens.
+
+## Handbook compliance (correction found during final review, WF-2 v1.2.7)
+Handbook section 7 ("Тон на комуникация"): address the customer by first name, replies up to 150 words, signature "Екипът по поддръжка на HomeTech". The full-name greeting introduced in WF-2 v1.1.5 (see "Regression after WF-2 v1.1.4" above: "Guten Tag Anna Schmidt,", "Здравейте, Десислава Маринова,") deviated from it. Fixed in WF-2 v1.2.7: first name, at most 150 words, handbook signature. Logged as Correction F-1 in [corrections.md](corrections.md).
+
+| Test | Ticket | Expected | Actual | Result |
+|---|---|---|---|---|
+| Retest after WF-2 v1.2.7 | SD-000131 (HT-10429, `/bg` form, pairing an HT Plug Mini) | first-name greeting, at most 150 words, handbook signature, plain hyphens | R7 `Auto-answered`, Technical support, `bg`, `handled_by` "AI (automatic, rule R7)"; reply from the HT Plug Mini FAQ (pairing mode, hold 6 s, add in the app within 3 minutes); greeting "Здравейте, Елиан,"; 65 words; signed "Екипът по поддръжка на HomeTech"; formal "Вие"; no en or em dash; sent, no `error_log` entry | PASS |

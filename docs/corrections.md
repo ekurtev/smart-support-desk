@@ -61,3 +61,12 @@ Every correction the product owner made to a Claude Code plan, with the business
 ### Correction S2-3 - priority order and checkpoint
 - **Changed to:** if anything blocks: login + RLS, then live list + stats, then detail + status change, then polish. Stop and report at 13:30 if the production Done-when checks have not passed.
 - **Why:** the brief's 14:00 rule - the whole main flow must work end to end before extras.
+
+## Final review
+
+### Correction F-1 - reply tone must follow handbook section 7
+- **Found:** during the final review, by comparing the replies with the support handbook. Section 7 ("Тон на комуникация") says: address the customer by first name, replies up to 150 words, signature "Екипът по поддръжка на HomeTech".
+- **Was:** WF-2 v1.1.5 greeted with the full name and no title ("Здравейте, Десислава Маринова,") - a fix for the earlier title / gender guessing (regression of Tests 06 and 10), but it no longer matched the handbook.
+- **Changed to:** WF-2 v1.2.7 - greeting with the first name only, no title and no gender guessing ("Здравейте, Елиан,"), at most 150 words, the handbook signature (translated only when the reply is not in Bulgarian); formal "Вие" / "Sie" stays.
+- **Why:** the handbook is the source of truth for the reply style, the same as for the facts (RAG); mentors compare the replies with it.
+- **Retest:** SD-000131, see [testing.md](testing.md) "Handbook compliance".
