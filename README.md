@@ -122,7 +122,7 @@ Section 4 extras:
 - **Daily manager report** (WF-4): every morning at 08:00 Europe/Sofia, counts for the previous day plus an AI summary, by email.
 
 Bonus points from the brief:
-- **Mobile-optimised client side:** single-column responsive layout, 16 px inputs (no zoom on iOS), touch targets of at least 44x44 px, `inputMode` / `autocomplete` / auto-uppercase on the fields, the staff table in a scrollable region.
+- **Mobile-optimised client side:** single-column responsive layout, 16 px inputs (no zoom on iOS), touch targets of at least 44x44 px, `inputMode` / `autocomplete` / auto-uppercase on the fields, the staff table in a scrollable region. Checked by the owner on an iPhone: [form with live validation](docs/evidence/mobile-bg-form-validation.png), [track page (EN)](docs/evidence/mobile-en-track.png), [AI transparency page (EN)](docs/evidence/mobile-en-ai-transparency.png) (see [docs/testing.md](docs/testing.md)).
 - **Specific error messages in the frontend:** a message per field while typing and on blur (empty, too short, invalid email with a "Did you mean ...?" hint, wrong order or request number format), and a fixed localized message per API code (order not found, too many requests, timeout, no connection, service unavailable), in Bulgarian and English.
 
 ## Limitations and next steps

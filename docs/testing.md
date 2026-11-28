@@ -253,3 +253,12 @@ Observations:
 | Live SQL insert of a `[TEST]` ticket afterwards (SD-000130, High) | at the top immediately, announced "Ново запитване SD-000130 - Спешно", 26 shown, 20 open; the ticket was deleted afterwards by the owner |
 | Watchdog: tab visible and idle for 70 s (ticket detail page, same hook) | one `GET tickets` from the 60 s watchdog |
 | Root cause of the stale tab seen earlier | the hook only reconnected on a channel error and never refetched; supabase-js passes any new token from the shared browser cookies to Realtime, so after another account signed in in a second tab RLS dropped every event without an error. Now: rebuild + refetch after hidden/offline, 60 s watchdog, reload on a user change, login page on sign-out |
+
+## Mobile check (owner, iPhone, Safari, production, 2026-11-28)
+| Page | Result | Screenshot |
+|---|---|---|
+| `/bg` support form, submitted empty | single column; red border and message under the field ("! Напишете съобщение."), counter "0 от 2000 знака", summary "Моля, поправете отбелязаните полета."; full-width submit button; AI and privacy links tappable | [mobile-bg-form-validation.png](evidence/mobile-bg-form-validation.png) |
+| `/en/track` | English header with "Track a request" and the language switch, labels with help text, SD-000123 placeholder, full-width "Check status" button | [mobile-en-track.png](evidence/mobile-en-track.png) |
+| `/en/ai-transparency` | readable text at phone width; the "Where we use AI" table scrolls sideways inside its own region (scroll bar visible), the page itself does not | [mobile-en-ai-transparency.png](evidence/mobile-en-ai-transparency.png) |
+
+Inputs use 16 px text, so iOS does not zoom when a field gets focus; no horizontal page scroll on any of the three pages. Observation: the first table column ("Task") of the AI transparency page is only visible after scrolling the table sideways - allowed for data tables (WCAG 1.4.10 exception), could be improved later with stacked rows on small screens.
