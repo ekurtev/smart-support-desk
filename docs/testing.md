@@ -80,4 +80,21 @@ Finding: the AI reply of SD-000105 contains an en dash (U+2013) in "5-7 рабо
 | Second tab: detail SD-000108, status set to Closed in the UI | "Статусът е променен на Затворено."; list tab updated live, open total 6 -> 5; DB status `Closed` |
 | `get_advisors` security | no ERROR; WARN leaked password protection off (needs the Pro plan, see README "Limitations"); INFO only on other courses' `lc4_`/`lc5_` tables |
 
+### No-access account on production
+Signed in as `no-access@hometech.example` (no `support_staff` row). The UI shows "Нямате достъп" and no table. REST calls from that browser session with the publishable key plus the user's own access token, while 4 real tickets (SD-000102..105) exist:
+
+| REST call (publishable key + no-access token) | Result |
+|---|---|
+| `GET tickets` | 200, **0 rows** (4 exist) |
+| `GET orders` | 200, **0 rows** |
+| `GET support_staff` | 200, **0 rows** |
+| `GET security_log`, `error_log`, `kb_documents` | 403, permission denied (no grant) |
+| `PATCH tickets` set `status` = Closed on SD-000105 | 200, **0 rows changed** (RLS policy) |
+| `PATCH tickets` set `message` on SD-000105 | 403, permission denied (no column grant) |
+
+Afterwards SD-000105 was still `Auto-answered` with its original message and `updated_at` (checked via MCP `execute_sql`).
+
 SD-000106 and SD-000107 do not exist: two test inserts were rejected by the department check constraint, and Postgres sequences do not roll back, so the numbers were skipped.
+
+### Cleanup
+The `[TEST]` tickets SD-000100, SD-000101 and SD-000108 were deleted by the owner in the Supabase SQL editor after the checks. Only the real tickets SD-000102..105 remain (verified with a read-only query).
