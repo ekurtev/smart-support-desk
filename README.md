@@ -3,18 +3,28 @@
 **Live:** https://smart-support-desk-nu.vercel.app (Vercel, region fra1) - public support form at [/bg](https://smart-support-desk-nu.vercel.app/bg) and [/en](https://smart-support-desk-nu.vercel.app/en).
 
 ## What it does
-_TODO (2-3 sentences)._ A customer of HomeTech submits a support request in Bulgarian or English; n8n checks the order, screens the message for prompt injection, triages it with AI (department, sentiment, urgency), drafts a reply from the support handbook (RAG) and applies the refund and warranty rules R1-R8. Support staff see every ticket in a live dashboard and approve what needs a human.
+A HomeTech customer sends a support request in Bulgarian or English and gets a ticket number at once. n8n checks the order, screens the message for prompt injection, triages it with AI (department, sentiment, urgency), drafts a reply from the support handbook (RAG with reranking) and applies the deterministic refund and warranty rules R1-R8: simple cases are answered automatically by email, everything with money, warranty, strong emotion or no handbook answer goes to a human for approval in Telegram. Staff see every ticket in a live dashboard, and customers can track their request by number and email.
 
 ## Architecture
-_TODO._ Browser -> Next.js on Vercel (`/api/tickets`, server-side) -> n8n webhook (Header Auth) -> AI triage + RAG + rules -> Supabase (Postgres + pgvector) -> email reply; staff dashboard reads Supabase with Auth + RLS + Realtime.
+```
+Customer browser --POST /api/tickets--> Next.js on Vercel (fra1) --webhook + X-Webhook-Secret--> n8n WF-2
+                 --POST /api/track----> Next.js --rpc track_ticket (secret key, server-only)--> Supabase
+n8n WF-2: R1 order check -> ticket row (New) + number back to the customer -> injection check -> AI triage
+          -> handbook RAG (pgvector top 8 -> Cohere rerank -> best 4) -> draft -> rules R2-R8 -> ticket update
+n8n WF-3: auto-answer (Resend email) or Telegram approval (Approve / Approve with edit / Reject with edit) -> email -> ticket update
+Staff browser --Supabase Auth + RLS + Realtime (publishable key)--> Supabase (Postgres + pgvector)
+Any n8n failure --> Error workflow --> error_log + Telegram notice
+```
+- The browser never talks to n8n and never sees its URL; the public pages never talk to Supabase directly.
+- Supabase holds `orders`, `tickets`, `kb_documents` (+ `match_kb_documents`), `security_log`, `error_log`, `support_staff` and the function `track_ticket`. Schema changes are in [supabase/migrations](supabase/migrations).
 
 ## n8n workflows
 | Workflow | Trigger | What it does |
 |---|---|---|
-| WF-1 Knowledge base load | _TODO_ | _TODO_ |
-| WF-2 Intake and triage | Webhook POST `/webhook/support-ticket` (Header Auth) | _TODO_ |
-| WF-3 Human approval and reply | _TODO_ | _TODO_ |
-| Error workflow | Error Trigger | _TODO_ |
+| WF-1 Knowledge base load | Manual Trigger (run by hand) | Deletes the old chunks of the same `source`, then splits the support handbook into sections, embeds them and stores them in `kb_documents` (10 sections, metadata `source`, `section`, `section_id`). Safe to re-run. |
+| WF-2 Intake and triage (v1.2.0) | Webhook POST `/webhook/support-ticket` (Header Auth `X-Webhook-Secret`) | R1 order + email check (404 `ORDER_NOT_FOUND`, no ticket); inserts the ticket as `New` and answers the webhook with the number and the expected response time from its Config node; prompt-injection check first (hit -> `security_log`, Manual review, no AI draft); AI triage (department, sentiment + strength + confidence, urgency, language); handbook RAG: vector top 8 -> Cohere reranker -> best 4; AI draft with a full-name greeting, formal address, no handbook mention and no refund promise before approval; "Code - Normalize Dashes"; deterministic rules R6 (strong negative, regardless of the others) then R2-R5, R7, R8; updates the ticket. |
+| WF-3 Reply and human approval (v1.1.0) | Execute Workflow Trigger with `ticket_id`, started by WF-2 node "Execute Workflow - Start Reply Flow" (Wait For Sub-Workflow Completion off, so WF-2 finishes without waiting for the email or the human) | Auto-answered (R2, R5 rejection, R7): sends the reply by email (Resend) and stores `final_reply` / `handled_by`. Waiting for approval / Manual review: Telegram request with rule, reason, summary and draft; Approve, Approve with edited text or Reject with edited reply; the status is updated only after a successful send. `example.*` test addresses are redirected to `delivered@resend.dev`. |
+| Error workflow | Error Trigger | Writes `error_log` (workflow, node, code, message, execution) and sends a Telegram notice. |
 
 Exports: see [n8n/](n8n/).
 
@@ -30,10 +40,14 @@ Names only - values live in `.env.local` (local), Vercel project settings and n8
 | `SUPABASE_SECRET_KEY` | Vercel, server-only, **Sensitive** | Supabase secret key (role `service_role`), used only by `/api/track` to call `track_ticket` |
 
 ## Run locally
-_TODO._
+1. Node 20+, then `npm install`.
+2. Create `.env.local` with the five names from the table above (see `.env.example`; values from the owner, never committed).
+3. `npm run dev` and open http://localhost:3000 (redirects to `/bg`).
+4. Without a live n8n: `node scripts/mock-n8n.mjs` (port 5679) and set `N8N_BASE_URL=http://127.0.0.1:5679` in `.env.local`; the mock answers like WF-2.
+5. Checks: `npm run lint`, `npm run typecheck`, `npm run check:dashes`, `npm run build`, `npm run test:e2e` (Playwright + axe; `E2E_BASE_URL=http://localhost:3000` for a local server, production by default).
 
 ## Deploy
-Production: https://smart-support-desk-nu.vercel.app - Vercel Git integration on `ekurtev/smart-support-desk`, every merge to `main` deploys to production; region fra1 via `vercel.json`. Environment variables are set in the Vercel project settings (names in the table above). _TODO: details._
+Production: https://smart-support-desk-nu.vercel.app - Vercel Git integration on `ekurtev/smart-support-desk`, every merge to `main` deploys to production; region fra1 via `vercel.json`. Environment variables are set in the Vercel project settings (names in the table above). `SUPABASE_SECRET_KEY` is marked Sensitive. Pull requests get a Preview deployment (behind Vercel Deployment Protection); merges to `main` only after the owner's go. Database changes are applied through the Supabase MCP and mirrored in `supabase/migrations`.
 
 ## Track a request
 - URL: [/bg/track](https://smart-support-desk-nu.vercel.app/bg/track) and [/en/track](https://smart-support-desk-nu.vercel.app/en/track), linked from the header, the footer and the success card (number prefilled).
@@ -69,22 +83,32 @@ A user created in step 2 but not added in step 3 can sign in but sees "Няма�
 - The dashboard uses only the publishable key plus the user's session, so the browser can never do more than RLS allows.
 
 ## Security
-_TODO - details below are the agreed design._
 - **SQL injection:** the browser and the Next.js API never talk to the database. n8n writes through the Supabase API (PostgREST) with parameterised requests, so user text is never concatenated into SQL.
 - **Prompt injection:** not blocked in the frontend or API on purpose - WF-2 detects it before any other AI step, logs it in `security_log` and routes the ticket to Manual review.
 - **`security_log.original_text`** holds the *normalised* message: the API applies Unicode NFC, removes control and zero-width characters and collapses repeated whitespace before forwarding to n8n. This is deliberate - zero-width and control characters are a common way to hide injected instructions from humans and keyword filters, so stripping them makes detection more reliable. The trade-off is that the log is not a byte-exact copy of what the browser sent.
 - **Abuse:** honeypot field, signed 2 s minimum fill time, best-effort in-memory rate limit (30 requests / 10 min / IP). Production option: a Vercel Firewall rate-limit rule on `/api/tickets`.
 - **Headers:** CSP with per-request nonces, HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, X-Frame-Options DENY.
-- **Supabase:** RLS on every table, anon has no access, staff allowlist (`support_staff`), column-level UPDATE grant for `tickets.status` only.
+- **Supabase:** RLS on every table, anon has no access, staff allowlist (`support_staff`), column-level UPDATE grant for `tickets.status` only. `track_ticket` is `SECURITY DEFINER` with an empty `search_path` and `EXECUTE` for `service_role` only. Security Advisor: no ERROR in the whole project.
+- **Secrets:** only server-side env vars (`N8N_*`, `SUPABASE_SECRET_KEY`), modules that read them start with `import "server-only"`; n8n keys live in n8n Credentials; no secrets or test passwords in the repo.
 
 ## Accessibility
-_TODO._ Target: WCAG 2.2 level AA, plus AAA 1.4.6 (contrast 7:1), 2.5.5 (target size 44x44 px) and 2.2.3 (no timing).
+Target: WCAG 2.2 level AA, plus AAA 1.4.6 (contrast 7:1), 2.5.5 (target size 44x44 px) and 2.2.3 (no timing). Labels and help text on every field, errors announced politely and linked with `aria-describedby`, focus moves to the first error or to the result, skip link, `lang` per locale, no time limit on the forms, reduced motion respected. `npm run test:e2e` runs axe (WCAG 2.0-2.2 A/AA) on all public pages and form states: 18 of 18, 0 violations on production (see [docs/testing.md](docs/testing.md)). The statement is at [/bg/accessibility](https://smart-support-desk-nu.vercel.app/bg/accessibility).
 
 ## What we changed in the plan and why
-See [docs/corrections.md](docs/corrections.md). _TODO: summary._
+Full list with reasons: [docs/corrections.md](docs/corrections.md). In short:
+- Spec 1: expected response time from the n8n Config node (WF-2 answers before triage); plain hyphen only; bilingual bg/en; exact form fields with live validation; injection reaches n8n instead of being blocked in the API; honeypot, form token, rate limit, CSP; AI transparency, privacy and accessibility pages; error pages.
+- Spec 2: image URL shown only as a safe http(s) link; public pages re-checked after the route-group move; priority order and a 13:30 checkpoint.
+- Testing: two WF-2 fixes found by the test scenarios (no refund promise before approval; sentiment calibration), greeting and handbook wording fixes, Resend `example.*` redirect in WF-3.
+
+## Extras from section 4 of the brief
+- **Track a request** (`/bg/track`, `/en/track`) - see above.
+- **Reranking** in WF-2: vector search top 8 (OpenAI embeddings in Supabase pgvector) -> Cohere reranker -> best 4 handbook sections for the draft ([screenshot](docs/evidence/n8n-reranker-execution.png), regression in [docs/testing.md](docs/testing.md)).
+- **Telegram approvals** with Approve / edit / Reject and error notices.
+- **Live staff dashboard** with Realtime, stats and filters.
 
 ## Limitations and next steps
-_TODO: more items._
+- **Rate limit is per server instance** (in-memory). Enough for the PoC; production option: a Vercel Firewall rule on `/api/tickets` and `/api/track`.
+- **AI output varies between runs** (e.g. `answer_found_in_kb` on scenario 10); the decision is taken by deterministic rules, and anything sensitive goes to a human.
 - **Refund amount for partial returns.** `orders` stores one product line and the order total, with no line items. When a customer returns part of an order (Test 01: one of two plugs), WF-2 records the whole order amount in `refund_amount_eur` and applies R2/R3 to it. A human adjusts the amount when the return is processed. Next step: an `order_items` table so the amount per returned item can be computed.
 - **Leaked password protection is off.** Supabase's HaveIBeenPwned check needs the Pro plan, so the Security Advisor shows a WARN for it (no ERROR). Mitigation: sign-ups are disabled, so nobody can create an account with a weak or leaked password; staff accounts are created only by the owner in the Supabase dashboard, with long random passwords generated by a password manager. Next step on a paid plan: turn it on under Authentication > Sign In / Providers > Email.
 

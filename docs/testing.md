@@ -209,3 +209,14 @@ Real lookups with `SUPABASE_SECRET_KEY` (key added by the owner in Vercel as Sen
 PR preview: not checked (Vercel Deployment Protection; skipped by the owner). Production also: no Origin -> 403, `/bg/track` sends `Cache-Control: private, no-store` and the nonce CSP, `npm run test:e2e` 18 of 18 with 0 axe violations.
 
 Note: the SD-000105 reply still contains the en dash in "5-7 работни дни" as it was stored before WF-2 v1.1.1; the page shows the stored text unchanged.
+
+## Regression after WF-2 v1.2.0 (Cohere reranking: vector top 8 -> Reranker Cohere -> best 4)
+Scenarios that depend on the handbook answer, sent to production like the other test scenarios. Screenshot of a run: [n8n execution with the reranker](evidence/n8n-reranker-execution.png) (Supabase Vector Store tool with OpenAI embeddings, 1536 dimensions; Reranker Cohere returns 4 items to the agent).
+
+| Test | Ticket | Expected | Actual | Result |
+|---|---|---|---|---|
+| 03 - Thermostat after 45 days (warranty) | SD-000124 | R4 Waiting for approval; reply explains the warranty procedure | R4, Technical support, Medium, Negative 0.50, found in handbook; draft: in warranty, manufacturing defects covered, service check within 10 working days, repair or replacement only if a defect is found, shipping instructions follow; no refund promise. Approved by the owner ("Regression after reranking - draft correct") -> `Approved & sent`, `final_reply` = draft, no `error_log` entry | PASS |
+| 05 - No Wi-Fi (FAQ) | SD-000125 | Technical; 2.4 GHz answer from the FAQ; R7 Auto-answered | R7 `Auto-answered`, Technical support, Low, Neutral 0.00; reply: use a 2.4 GHz network, hold the menu button 10 s to reset Wi-Fi; sent, no `error_log` entry | PASS |
+| 06 - German shipping | SD-000126 | Shipping; reply in German from the delivery section; R7 or R6 | R7 `Auto-answered`, Shipping & delivery, Negative 0.70, `de`; reply in German: EU delivery 3-6 working days, tracking number by email, contact again after 5 working days; "Guten Tag Anna Schmidt,"; sent, no `error_log` entry | PASS |
+
+All three: full-name greeting, no handbook mention, no en or em dash, formal address. Observation: the SD-000126 reply says the order "wurde bereits versendet" and then "sobald das Paket verschickt wurde" (the order is "В движение"); slightly redundant, not wrong.
